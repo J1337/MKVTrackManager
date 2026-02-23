@@ -10,7 +10,6 @@ A simple desktop application to set default audio and subtitle tracks for MKV fi
 - **Remove unwanted tracks** — Delete tracks you don't need (e.g., foreign language subtitles)
 - **Smart UI** — Handle multiple groups with different track layouts in a single session
 - **Fast metadata changes** — Setting defaults is instant (no re-encoding)
-- **Dark mode UI**
 
 ## How It Works
 
@@ -98,8 +97,7 @@ Download `MKV Default Track Switcher.exe` from the releases — no installation 
 
 - **Just changing defaults?** This is instant — the app uses `mkvpropedit` which only modifies metadata
 - **Removing tracks?** This takes a few seconds per file since the entire file needs to be remuxed
-- **Files with structural issues?** Some files may fail to remux. You can still change their defaults — just don't remove any tracks
-- **Large batches?** The app handles them fine. A 24-episode season with track removal takes about 1-2 minutes
+- **Files with structural issues?** Some files may fail to remux. You can still change their default tracks — just don't remove any tracks
 
 ## Building the Executable
 

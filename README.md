@@ -31,15 +31,6 @@ The app uses two tools from MKVToolNix under the hood:
 
 This application requires [MKVToolNix](https://mkvtoolnix.download/) to be installed on your system.
 
-**Installation:**
-
-- **Windows**: Download and install from https://mkvtoolnix.download/downloads.html#windows
-- **macOS**: `brew install mkvtoolnix` or download from the website
-- **Linux**: Available in most package managers:
-  - Ubuntu/Debian: `sudo apt install mkvtoolnix`
-  - Fedora: `sudo dnf install mkvtoolnix`
-  - Arch: `sudo pacman -S mkvtoolnix-cli`
-
 Make sure `mkvmerge` and `mkvpropedit` are available in your system PATH. You can verify by running:
 
 ```bash
@@ -51,7 +42,9 @@ mkvpropedit --version
 
 ### Option 1: Use the Standalone Executable (Recommended)
 
-Download `MKV Default Track Switcher.exe` from the releases — no installation required, just double-click to run.
+Download the appropriate file for your operating system from the [Releases](../../releases) page:
+
+No installation required — just download and run.
 
 ### Option 2: Run from Source
 

@@ -3,7 +3,7 @@ name: Build Release
 on:
   push:
     tags:
-      - 'v*'
+      - "v*"
   workflow_dispatch:
 
 jobs:
@@ -16,7 +16,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
-          python-version: '3.11'
+          python-version: "3.11"
 
       - name: Install dependencies
         run: |
@@ -27,11 +27,15 @@ jobs:
         run: |
           pyinstaller --clean "MKV Default Track Switcher.spec"
 
+      - name: Rename executable
+        run: |
+          mv "dist/MKV Default Track Switcher.exe" "dist/MKVDefaultTrackSwitcher-Windows.exe"
+
       - name: Upload Windows artifact
         uses: actions/upload-artifact@v4
         with:
-          name: MKV-Default-Track-Switcher-Windows
-          path: dist/MKV Default Track Switcher.exe
+          name: windows-build
+          path: dist/MKVDefaultTrackSwitcher-Windows.exe
 
   build-macos:
     runs-on: macos-latest
@@ -42,7 +46,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
-          python-version: '3.11'
+          python-version: "3.11"
 
       - name: Install dependencies
         run: |
@@ -51,21 +55,22 @@ jobs:
 
       - name: Build executable
         run: |
-          pyinstaller --onefile --windowed --add-data "ui:ui" --add-data "src:src" --name "MKV Default Track Switcher" main.py
+          pyinstaller --onefile --windowed --add-data "ui:ui" --add-data "src:src" --name "MKVDefaultTrackSwitcher" main.py
+
+      - name: Zip macOS app or binary
+        run: |
+          cd dist
+          if [ -d "MKVDefaultTrackSwitcher.app" ]; then
+            zip -r MKVDefaultTrackSwitcher-macOS.zip MKVDefaultTrackSwitcher.app
+          elif [ -f "MKVDefaultTrackSwitcher" ]; then
+            zip MKVDefaultTrackSwitcher-macOS.zip MKVDefaultTrackSwitcher
+          fi
 
       - name: Upload macOS artifact
         uses: actions/upload-artifact@v4
         with:
-          name: MKV-Default-Track-Switcher-macOS
-          path: dist/MKV Default Track Switcher.app
-          if-no-files-found: warn
-
-      - name: Upload macOS binary (fallback)
-        uses: actions/upload-artifact@v4
-        with:
-          name: MKV-Default-Track-Switcher-macOS-Binary
-          path: dist/MKV Default Track Switcher
-          if-no-files-found: ignore
+          name: macos-build
+          path: dist/MKVDefaultTrackSwitcher-macOS.zip
 
   build-linux:
     runs-on: ubuntu-latest
@@ -76,7 +81,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
-          python-version: '3.11'
+          python-version: "3.11"
 
       - name: Install system dependencies
         run: |
@@ -90,13 +95,18 @@ jobs:
 
       - name: Build executable
         run: |
-          pyinstaller --onefile --windowed --add-data "ui:ui" --add-data "src:src" --name "MKV Default Track Switcher" main.py
+          pyinstaller --onefile --windowed --add-data "ui:ui" --add-data "src:src" --name "MKVDefaultTrackSwitcher" main.py
+
+      - name: Zip Linux binary
+        run: |
+          cd dist
+          zip MKVDefaultTrackSwitcher-Linux.zip MKVDefaultTrackSwitcher
 
       - name: Upload Linux artifact
         uses: actions/upload-artifact@v4
         with:
-          name: MKV-Default-Track-Switcher-Linux
-          path: dist/MKV Default Track Switcher
+          name: linux-build
+          path: dist/MKVDefaultTrackSwitcher-Linux.zip
 
   create-release:
     needs: [build-windows, build-macos, build-linux]
@@ -117,10 +127,9 @@ jobs:
         uses: softprops/action-gh-release@v1
         with:
           files: |
-            artifacts/MKV-Default-Track-Switcher-Windows/*
-            artifacts/MKV-Default-Track-Switcher-macOS/*
-            artifacts/MKV-Default-Track-Switcher-macOS-Binary/*
-            artifacts/MKV-Default-Track-Switcher-Linux/*
+            artifacts/windows-build/MKVDefaultTrackSwitcher-Windows.exe
+            artifacts/macos-build/MKVDefaultTrackSwitcher-macOS.zip
+            artifacts/linux-build/MKVDefaultTrackSwitcher-Linux.zip
           draft: false
           prerelease: false
           generate_release_notes: true

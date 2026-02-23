@@ -1,0 +1,126 @@
+name: Build Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install pywebview pyinstaller
+
+      - name: Build executable
+        run: |
+          pyinstaller --clean "MKV Default Track Switcher.spec"
+
+      - name: Upload Windows artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: MKV-Default-Track-Switcher-Windows
+          path: dist/MKV Default Track Switcher.exe
+
+  build-macos:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install pywebview pyinstaller
+
+      - name: Build executable
+        run: |
+          pyinstaller --onefile --windowed --add-data "ui:ui" --add-data "src:src" --name "MKV Default Track Switcher" main.py
+
+      - name: Upload macOS artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: MKV-Default-Track-Switcher-macOS
+          path: dist/MKV Default Track Switcher.app
+          if-no-files-found: warn
+
+      - name: Upload macOS binary (fallback)
+        uses: actions/upload-artifact@v4
+        with:
+          name: MKV-Default-Track-Switcher-macOS-Binary
+          path: dist/MKV Default Track Switcher
+          if-no-files-found: ignore
+
+  build-linux:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y python3-gi python3-gi-cairo gir1.2-gtk-3.0 gir1.2-webkit2-4.1
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install pywebview pyinstaller
+
+      - name: Build executable
+        run: |
+          pyinstaller --onefile --windowed --add-data "ui:ui" --add-data "src:src" --name "MKV Default Track Switcher" main.py
+
+      - name: Upload Linux artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: MKV-Default-Track-Switcher-Linux
+          path: dist/MKV Default Track Switcher
+
+  create-release:
+    needs: [build-windows, build-macos, build-linux]
+    runs-on: ubuntu-latest
+    if: startsWith(github.ref, 'refs/tags/')
+    permissions:
+      contents: write
+    steps:
+      - name: Download all artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+
+      - name: Display structure of downloaded files
+        run: ls -R artifacts
+
+      - name: Create Release
+        uses: softprops/action-gh-release@v1
+        with:
+          files: |
+            artifacts/MKV-Default-Track-Switcher-Windows/*
+            artifacts/MKV-Default-Track-Switcher-macOS/*
+            artifacts/MKV-Default-Track-Switcher-macOS-Binary/*
+            artifacts/MKV-Default-Track-Switcher-Linux/*
+          draft: false
+          prerelease: false
+          generate_release_notes: true

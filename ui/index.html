@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+        <title>MKV Default Track Switcher</title>
+        <link rel="stylesheet" href="styles.css" />
+    </head>
+    <body>
+        <div class="container">
+            <header>
+                <h1>MKV Default Track Switcher</h1>
+                <p class="subtitle">
+                    Set default audio and subtitle tracks for your MKV files
+                </p>
+            </header>
+
+            <!-- Error Container -->
+            <div
+                id="error-container"
+                class="error-container"
+                style="display: none"
+            ></div>
+
+            <!-- Selection Area -->
+            <div class="selection-area">
+                <button id="select-file-btn" class="btn btn-primary">
+                    <svg
+                        class="btn-icon"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2"
+                    >
+                        <path
+                            d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"
+                        ></path>
+                        <polyline points="14 2 14 8 20 8"></polyline>
+                    </svg>
+                    Select File
+                </button>
+                <button id="select-folder-btn" class="btn btn-primary">
+                    <svg
+                        class="btn-icon"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2"
+                    >
+                        <path
+                            d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"
+                        ></path>
+                    </svg>
+                    Select Folder
+                </button>
+            </div>
+
+            <!-- Progress Container -->
+            <div id="progress-container" class="progress-container">
+                <div class="progress-info">
+                    <span id="progress-text">Processing...</span>
+                </div>
+                <div class="progress-bar">
+                    <div id="progress-bar" class="progress-fill"></div>
+                </div>
+            </div>
+
+            <!-- Placeholder / Empty State -->
+            <div id="placeholder" class="empty-state">
+                <svg
+                    class="empty-state-icon"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.5"
+                >
+                    <path
+                        d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"
+                    ></path>
+                    <path d="M14 2v4a2 2 0 0 0 2 2h4"></path>
+                    <path d="M10 12h4"></path>
+                    <path d="M10 16h4"></path>
+                </svg>
+                <h3>No files selected</h3>
+                <p>Select a file or folder to get started</p>
+            </div>
+
+            <!-- Groups Container -->
+            <div id="groups-container" class="groups-container"></div>
+
+            <!-- Apply Section -->
+            <div class="apply-section" id="apply-section" style="display: none">
+                <button id="apply-btn" class="btn btn-success" disabled>
+                    <svg
+                        class="btn-icon"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2"
+                    >
+                        <polyline points="20 6 9 17 4 12"></polyline>
+                    </svg>
+                    Apply Changes
+                </button>
+            </div>
+        </div>
+
+        <script src="app.js"></script>
+    </body>
+</html>

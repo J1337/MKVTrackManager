@@ -17,7 +17,7 @@ The app uses two tools from MKVToolNix under the hood:
 
 | Operation | Tool Used | Speed | What Happens |
 |-----------|-----------|-------|--------------|
-| **Change defaults only** | `mkvpropedit` | Instant (~milliseconds) | Only modifies metadata flags in the file header |
+| **Change default tracks** | `mkvpropedit` | Fast (~milliseconds) | Only modifies metadata flags in the file header |
 | **Remove tracks** | `mkvmerge` | Slower (~3-10 seconds per file) | Remuxes the file, creating a new copy with only selected tracks |
 
 ### Why the speed difference?

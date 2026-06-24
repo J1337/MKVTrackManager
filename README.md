@@ -1,6 +1,6 @@
 # MKV Default Track Switcher
 
-A simple desktop application to set default audio and subtitle tracks for MKV files, with the option to remove unwanted tracks.
+A simple windows desktop application to set default audio and subtitle tracks for MKV files, with the option to remove unwanted tracks.
 
 ## Features
 
@@ -42,7 +42,7 @@ mkvpropedit --version
 
 ### Option 1: Use the Standalone Executable (Recommended)
 
-Download the appropriate file for your operating system from the [Releases](../../releases) page:
+Download from the [Releases](../../releases) page:
 
 No installation required — just download and run.
 
@@ -57,7 +57,6 @@ No installation required — just download and run.
 
 3. Activate the virtual environment:
    - Windows: `venv\Scripts\activate`
-   - macOS/Linux: `source venv/bin/activate`
 
 4. Install dependencies:
    ```bash

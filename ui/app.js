@@ -9,6 +9,8 @@ const state = {
   mkvToolNixInstalled: false,
 };
 
+let initialized = false;
+
 // Wait for pywebview API to be ready
 window.addEventListener("pywebviewready", () => {
   console.log("pywebview ready");
@@ -34,12 +36,21 @@ window.onApplyProgress = function (current, total, filename) {
   updateProgress(current, total, `Processing ${current}/${total}: ${filename}`);
 };
 
+// Called by the Python drop handler with full native paths.
+window.onNativeDrop = async function (paths) {
+  if (state.isProcessing || !Array.isArray(paths) || paths.length === 0) return;
+  await scanFiles([...new Set(paths)]);
+};
+
 // Initialize the application
 async function initialize() {
   if (!window.pywebview || !window.pywebview.api) {
     console.log("Waiting for pywebview API...");
     return;
   }
+
+  if (initialized) return;
+  initialized = true;
 
   // Set up event listeners
   document
@@ -51,9 +62,45 @@ async function initialize() {
   document
     .getElementById("apply-btn")
     .addEventListener("click", handleApplyChanges);
+  setUpDropZone();
 
   // Check MKVToolNix installation
   await checkMkvToolNix();
+}
+
+// Set up native file and folder drag-and-drop.
+function setUpDropZone() {
+  const dropZone = document.getElementById("drop-zone");
+  let dragDepth = 0;
+
+  for (const eventName of ["dragenter", "dragover", "dragleave", "drop"]) {
+    window.addEventListener(eventName, (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+    });
+  }
+
+  dropZone.addEventListener("dragenter", () => {
+    dragDepth++;
+    dropZone.classList.add("drag-over");
+  });
+
+  dropZone.addEventListener("dragover", (event) => {
+    event.dataTransfer.dropEffect = "copy";
+  });
+
+  dropZone.addEventListener("dragleave", () => {
+    dragDepth--;
+    if (dragDepth <= 0) {
+      dragDepth = 0;
+      dropZone.classList.remove("drag-over");
+    }
+  });
+
+  dropZone.addEventListener("drop", () => {
+    dragDepth = 0;
+    dropZone.classList.remove("drag-over");
+  });
 }
 
 // Check if MKVToolNix is installed
@@ -154,6 +201,15 @@ async function scanFiles(paths, preserveMessages = false) {
       showPlaceholder();
     } else {
       document.getElementById("apply-section").style.display = "flex";
+      if (!preserveMessages && result.skippedFiles?.length) {
+        showErrorWithList(
+          `${state.groups.reduce((count, group) => count + group.files.length, 0)} files loaded.`,
+          result.skippedFiles.map((file) => ({
+            filename: file.filename,
+            reason: file.error,
+          })),
+        );
+      }
     }
   } catch (error) {
     console.error("Error scanning files:", error);
@@ -391,7 +447,7 @@ function handleTrackRemoveClick(event) {
       const otherKept = group?.audioTracks.find(
         (t) => t.id !== trackId && keepSet.has(t.id),
       );
-      selection.audioTrackId = otherKept?.id || null;
+      selection.audioTrackId = otherKept?.id ?? null;
     } else if (
       trackType === "subtitle" &&
       selection?.subtitleTrackId === trackId
@@ -400,7 +456,7 @@ function handleTrackRemoveClick(event) {
       const otherKept = group?.subtitleTracks.find(
         (t) => t.id !== trackId && keepSet.has(t.id),
       );
-      selection.subtitleTrackId = otherKept?.id || null;
+      selection.subtitleTrackId = otherKept?.id ?? null;
     }
   } else {
     // Restore the track
@@ -450,20 +506,6 @@ async function handleApplyChanges() {
   hideError();
   hideSuccessMessage();
   showProgress(true, "Applying changes...");
-
-  // Check if any tracks are being removed
-  let hasRemovals = false;
-  for (const group of state.groups) {
-    const keepAudio = state.trackKeep[group.id]?.audio || new Set();
-    const keepSubtitle = state.trackKeep[group.id]?.subtitle || new Set();
-    if (
-      keepAudio.size < group.audioTracks.length ||
-      keepSubtitle.size < group.subtitleTracks.length
-    ) {
-      hasRemovals = true;
-      break;
-    }
-  }
 
   // Calculate total files
   let totalFiles = 0;

@@ -206,6 +206,52 @@ header .subtitle {
     margin-bottom: 24px;
 }
 
+.drop-zone {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    min-height: 105px;
+    margin-bottom: 24px;
+    padding: 20px;
+    border: 2px dashed var(--border-light);
+    border-radius: 12px;
+    background-color: rgba(15, 15, 26, 0.45);
+    color: var(--text-secondary);
+    transition:
+        border-color 0.15s ease,
+        background-color 0.15s ease,
+        transform 0.15s ease;
+}
+
+.drop-zone.drag-over {
+    border-color: var(--accent-hover);
+    background-color: rgba(124, 58, 237, 0.16);
+    transform: scale(1.01);
+}
+
+.drop-zone-icon {
+    width: 34px;
+    height: 34px;
+    color: var(--accent-hover);
+    flex-shrink: 0;
+}
+
+.drop-zone strong,
+.drop-zone span {
+    display: block;
+}
+
+.drop-zone strong {
+    color: var(--text-primary);
+    font-size: 1rem;
+}
+
+.drop-zone span {
+    margin-top: 2px;
+    font-size: 0.85rem;
+}
+
 /* Dropdown */
 .dropdown {
     position: relative;

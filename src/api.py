@@ -3,12 +3,13 @@ API module for PyWebView frontend-backend communication.
 Exposes methods that can be called from JavaScript.
 """
 
+import json
 import os
 import sys
-from pathlib import Path
 from typing import Optional
 
 import webview
+from webview.dom import DOMEventHandler
 
 # Add src directory to path for imports
 sys.path.insert(0, os.path.dirname(__file__))
@@ -27,11 +28,39 @@ class API:
 
     def __init__(self):
         self._window = None
-        self._cancel_requested = False
 
     def set_window(self, window):
         """Set the webview window reference."""
         self._window = window
+
+    def register_drop_handler(self):
+        """Connect the drop zone to pywebview's native path event."""
+        if not self._window:
+            return
+
+        try:
+            drop_zone = self._window.dom.get_element("#drop-zone")
+            if drop_zone:
+                drop_zone.events.drop += DOMEventHandler(
+                    self._handle_drop,
+                    prevent_default=True,
+                    stop_propagation=True,
+                )
+        except Exception as e:
+            print(f"Error registering drop handler: {e}")
+
+    def _handle_drop(self, event):
+        """Send native paths from a drop event to the frontend."""
+        files = event.get("dataTransfer", {}).get("files", [])
+        paths = [
+            item.get("pywebviewFullPath")
+            for item in files
+            if item.get("pywebviewFullPath")
+        ]
+        if not paths or not self._window:
+            return
+
+        self._window.evaluate_js(f"window.onNativeDrop({json.dumps(paths)})")
 
     def check_mkvtoolnix(self) -> dict:
         """
@@ -133,6 +162,10 @@ class API:
                     mkv_files = scan_mkv_files(path, recursive=True)
                     all_mkv_files.extend(mkv_files)
 
+            # A folder and one of its child files can be dropped together.
+            # Process each file only once while keeping its first-seen order.
+            all_mkv_files = list(dict.fromkeys(map(os.path.abspath, all_mkv_files)))
+
             if not all_mkv_files:
                 return {
                     "groups": [],
@@ -142,6 +175,7 @@ class API:
 
             # Get track info for each file
             file_tracks = []
+            skipped_files = []
             total = len(all_mkv_files)
 
             for i, filepath in enumerate(all_mkv_files):
@@ -174,18 +208,36 @@ class API:
                             "tracks": track_info,
                         }
                     )
+                else:
+                    skipped_files.append(
+                        {
+                            "path": filepath,
+                            "filename": os.path.basename(filepath),
+                            "error": (track_info or {}).get("error")
+                            or "Could not read track information.",
+                        }
+                    )
 
             if not file_tracks:
+                first_error = skipped_files[0]["error"] if skipped_files else None
                 return {
                     "groups": [],
                     "totalFiles": 0,
-                    "error": "Could not read track information from any MKV files.",
+                    "error": (
+                        "Could not read track information from any MKV files."
+                        + (f" First error: {first_error}" if first_error else "")
+                    ),
                 }
 
             # Group files by track layout
             groups = group_files_by_layout(file_tracks)
 
-            return {"groups": groups, "totalFiles": len(file_tracks), "error": None}
+            return {
+                "groups": groups,
+                "totalFiles": len(file_tracks),
+                "skippedFiles": skipped_files,
+                "error": None,
+            }
 
         except Exception as e:
             return {"groups": [], "totalFiles": 0, "error": str(e)}
@@ -248,15 +300,11 @@ class API:
         except Exception as e:
             return {"success": False, "error": str(e)}
 
-    def cancel_operation(self):
-        """Request cancellation of the current operation."""
-        self._cancel_requested = True
-
     def get_app_info(self) -> dict:
         """Get application information."""
         return {
             "name": "MKV Default Track Switcher",
-            "version": "1.0.0",
+            "version": "1.1.0",
             "description": "Set default audio and subtitle tracks for MKV files.",
         }
 

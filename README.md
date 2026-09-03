@@ -1,10 +1,11 @@
 # MKV Default Track Switcher
 
-A simple windows desktop application to set default audio and subtitle tracks for MKV files, with the option to remove unwanted tracks.
+A Windows desktop application to set default audio and subtitle tracks in MKV files and remove unwanted tracks.
 
 ## Features
 
-- **Select a single MKV file or an entire folder** (scans recursively through subfolders)
+- **Drag and drop MKV files or folders** (scans folders recursively)
+- **File and folder pickers** for users who prefer standard dialogs
 - **Automatic grouping** — Files with identical track layouts are grouped together for batch processing
 - **Set default tracks** — Choose which audio and subtitle tracks should be the default
 - **Remove unwanted tracks** — Delete tracks you don't need (e.g., foreign language subtitles)
@@ -27,18 +28,22 @@ The app uses two tools from MKVToolNix under the hood:
 
 ## Requirements
 
+- Windows 10 or Windows 11
+
 ### MKVToolNix (Required)
 
 This application requires [MKVToolNix](https://mkvtoolnix.download/) to be installed on your system.
 
 Make sure `mkvmerge` and `mkvpropedit` are available in your system PATH. You can verify by running:
 
-```bash
+```powershell
 mkvmerge --version
 mkvpropedit --version
 ```
 
 ## Installation
+
+This project provides a Windows build only.
 
 ### Option 1: Use the Standalone Executable (Recommended)
 
@@ -51,20 +56,22 @@ No installation required — just download and run.
 1. Clone or download this repository
 
 2. Create a virtual environment (recommended):
-   ```bash
+   ```powershell
    python -m venv venv
    ```
 
 3. Activate the virtual environment:
-   - Windows: `venv\Scripts\activate`
+   ```powershell
+   venv\Scripts\activate
+   ```
 
 4. Install dependencies:
-   ```bash
+   ```powershell
    pip install -r requirements.txt
    ```
 
 5. Run the application:
-   ```bash
+   ```powershell
    python main.py
    ```
 
@@ -72,7 +79,7 @@ No installation required — just download and run.
 
 ### Basic Workflow
 
-1. Click **"Select File"** to choose a single MKV file, or **"Select Folder"** to choose a folder containing MKV files
+1. Drop one or more MKV files or folders into the app. You can also click **"Select File"** or **"Select Folder"**.
 2. The app will scan all MKV files and group them by their track layout
 3. For each group, you'll see:
    - The number of files in that group
@@ -93,9 +100,9 @@ No installation required — just download and run.
 
 To create a standalone executable:
 
-```bash
+```powershell
 pip install pyinstaller
-pyinstaller --clean "MKV Track Changer.spec"
+pyinstaller --noconfirm --clean "MKV Default Track Switcher.spec"
 ```
 
 The executable will be created in the `dist` folder.
@@ -125,8 +132,7 @@ MKVDefaultTrackSwitcher/
 
 Make sure MKVToolNix is installed and the executables are in your PATH:
 
-- On Windows, the installer should add them automatically. If not, add `C:\Program Files\MKVToolNix` to your PATH
-- On macOS/Linux, you may need to restart your terminal after installation
+- The installer should add them automatically. If not, add `C:\Program Files\MKVToolNix` to your PATH.
 
 ### Track removal fails but changing defaults works
 

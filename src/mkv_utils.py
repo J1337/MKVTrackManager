@@ -8,6 +8,7 @@ import os
 import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 from typing import Optional
 
@@ -217,15 +218,17 @@ def get_track_layout_signature(track_info: dict) -> str:
     """
     audio_sigs = []
     for t in track_info.get("audioTracks", []):
-        sig = f"a:{t.get('language')}|{t.get('codec')}|{t.get('channels')}|{t.get('name')}"
+        sig = f"a:{t.get('id')}|{t.get('language')}|{t.get('codec')}|{t.get('channels')}|{t.get('name')}"
         audio_sigs.append(sig)
 
     sub_sigs = []
     for t in track_info.get("subtitleTracks", []):
-        sig = f"s:{t.get('language')}|{t.get('codec')}|{t.get('name')}"
+        sig = f"s:{t.get('id')}|{t.get('language')}|{t.get('codec')}|{t.get('name')}"
         sub_sigs.append(sig)
 
-    return "||".join(sorted(audio_sigs) + sorted(sub_sigs))
+    # Keep the source order. A batch is safe only when track IDs and positions
+    # match in every file.
+    return "||".join(audio_sigs + sub_sigs)
 
 
 def group_files_by_layout(file_tracks: list) -> list:
@@ -283,9 +286,8 @@ def group_files_by_layout(file_tracks: list) -> list:
             {
                 "path": file_info.get("path"),
                 "filename": file_info.get("filename"),
-                "relativePath": file_info.get(
-                    "filename"
-                ),  # Could compute relative path if needed
+                "relativePath": file_info.get("relativePath")
+                or file_info.get("filename"),
             }
         )
 
@@ -402,10 +404,7 @@ def remux_file(
     Returns:
         dict: {"success": bool, "error": str or None}
     """
-    import shutil
-    import tempfile
-
-    # Get current track info to know all video tracks (we always keep video)
+    # Get current track information before the remux.
     track_info = get_track_info(file_path)
     if track_info.get("error"):
         return {"success": False, "error": track_info["error"]}
@@ -414,24 +413,35 @@ def remux_file(
     # Create temp file in same directory to ensure same filesystem (for rename)
     file_dir = os.path.dirname(file_path)
     file_name = os.path.basename(file_path)
-    temp_path = os.path.join(file_dir, f".tmp_{file_name}")
+    temp_handle, temp_path = tempfile.mkstemp(
+        prefix=f".{file_name}.", suffix=".tmp.mkv", dir=file_dir
+    )
+    os.close(temp_handle)
+    os.remove(temp_path)
 
     # mkvmerge command structure:
     # mkvmerge -o output [global options] [per-file options] input_file
     # Track selection and default flags are per-file options that come BEFORE the input file
 
-    cmd = ["mkvmerge", "--engage", "enable_av1", "-o", temp_path]
+    # AV1 support is standard in current MKVToolNix releases. The old
+    # ``--engage enable_av1`` option now causes mkvmerge to reject the command.
+    cmd = ["mkvmerge", "-o", temp_path]
 
     # Audio tracks: keep only specified
     if audio_track_ids:
-        cmd.extend(["--audio-tracks", ",".join(str(id) for id in audio_track_ids)])
+        cmd.extend(
+            ["--audio-tracks", ",".join(str(track_id) for track_id in audio_track_ids)]
+        )
     else:
         cmd.extend(["--no-audio"])
 
     # Subtitle tracks: keep only specified
     if subtitle_track_ids:
         cmd.extend(
-            ["--subtitle-tracks", ",".join(str(id) for id in subtitle_track_ids)]
+            [
+                "--subtitle-tracks",
+                ",".join(str(track_id) for track_id in subtitle_track_ids),
+            ]
         )
     else:
         cmd.extend(["--no-subtitles"])
@@ -464,11 +474,11 @@ def remux_file(
         if proc.stderr:
             print(f"[DEBUG] mkvmerge stderr: {proc.stderr}")
 
-        # Check for critical warnings that indicate file corruption
-        stdout_lower = proc.stdout.lower()
+        # Check both output streams for known structural failures.
+        output_lower = f"{proc.stdout}\n{proc.stderr}".lower()
         has_critical_warning = (
-            "unknown exception" in stdout_lower
-            or "damaged file structure" in stdout_lower
+            "unknown exception" in output_lower
+            or "damaged file structure" in output_lower
         )
 
         # Accept return code 0 (success) or 1 (warnings) if no critical warnings
@@ -486,12 +496,55 @@ def remux_file(
                         "error": f"Output file too small ({new_size} bytes vs {original_size} bytes original). Aborting to prevent data loss.",
                     }
 
-                # Create backup of original
-                backup_path = file_path + ".backup"
+                # Confirm that mkvmerge can read the result and that it contains
+                # the requested number of audio and subtitle tracks.
+                output_info = get_track_info(temp_path)
+                if output_info.get("error"):
+                    os.remove(temp_path)
+                    return {
+                        "success": False,
+                        "error": "The remuxed file failed validation. The original file was preserved.",
+                    }
+                if (
+                    len(output_info.get("audioTracks", [])) != len(audio_track_ids)
+                    or len(output_info.get("subtitleTracks", []))
+                    != len(subtitle_track_ids)
+                ):
+                    os.remove(temp_path)
+                    return {
+                        "success": False,
+                        "error": "The remuxed file has an unexpected track count. The original file was preserved.",
+                    }
+                if default_audio_id is not None and sum(
+                    bool(track.get("isDefault"))
+                    for track in output_info.get("audioTracks", [])
+                ) != 1:
+                    os.remove(temp_path)
+                    return {
+                        "success": False,
+                        "error": "The remuxed file has an unexpected default audio track. The original file was preserved.",
+                    }
+                if default_subtitle_id is not None and sum(
+                    bool(track.get("isDefault"))
+                    for track in output_info.get("subtitleTracks", [])
+                ) != 1:
+                    os.remove(temp_path)
+                    return {
+                        "success": False,
+                        "error": "The remuxed file has an unexpected default subtitle track. The original file was preserved.",
+                    }
+
+                # Keep a unique backup until replacement succeeds.
+                backup_handle, backup_path = tempfile.mkstemp(
+                    prefix=f".{file_name}.", suffix=".backup", dir=file_dir
+                )
+                os.close(backup_handle)
                 try:
                     shutil.copy2(file_path, backup_path)
                 except Exception as e:
                     os.remove(temp_path)
+                    if os.path.exists(backup_path):
+                        os.remove(backup_path)
                     return {
                         "success": False,
                         "error": f"Failed to create backup: {e}",

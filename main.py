@@ -61,6 +61,7 @@ def main():
 
     # Store window reference in API for dialogs
     api.set_window(window)
+    window.events.loaded += api.register_drop_handler
 
     # Start the application
     webview.start(debug=False)

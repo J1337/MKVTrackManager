@@ -2,6 +2,9 @@
 
 A Windows desktop application to set default audio and subtitle tracks in MKV files and remove unwanted tracks.
 
+> [!IMPORTANT]
+> This application requires [MKVToolNix](https://mkvtoolnix.download/). MKVToolNix is not included in the download and must be installed separately.
+
 ## Features
 
 - **Drag and drop MKV files or folders** (scans folders recursively)
@@ -32,7 +35,7 @@ The app uses two tools from MKVToolNix under the hood:
 
 ### MKVToolNix (Required)
 
-This application requires [MKVToolNix](https://mkvtoolnix.download/) to be installed on your system.
+Install [MKVToolNix](https://mkvtoolnix.download/) before you start the application. The app uses its `mkvmerge` and `mkvpropedit` tools and does not include them in the EXE.
 
 Make sure `mkvmerge` and `mkvpropedit` are available in your system PATH. You can verify by running:
 
@@ -49,7 +52,7 @@ This project provides a Windows build only.
 
 Download from the [Releases](../../releases) page:
 
-No installation required — just download and run.
+Download and run `MKVDefaultTrackSwitcher-Windows.exe`. You do not have to install the application itself, but you must install MKVToolNix first.
 
 ### Option 2: Run from Source
 

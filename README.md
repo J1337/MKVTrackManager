@@ -93,12 +93,6 @@ Download and run `MKVDefaultTrackSwitcher-Windows.exe`. You do not have to insta
 6. Click **"Apply Changes"** to update all files
 7. Progress will show details like `Processing 5/12: filename.mkv` as it works
 
-### Tips
-
-- **Just changing defaults?** This is instant — the app uses `mkvpropedit` which only modifies metadata
-- **Removing tracks?** This takes a few seconds per file since the entire file needs to be remuxed
-- **Files with structural issues?** Some files may fail to remux. You can still change their default tracks — just don't remove any tracks
-
 ## Building the Executable
 
 To create a standalone executable:

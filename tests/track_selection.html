@@ -1,0 +1,52 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Track selection tests</title>
+<link rel="stylesheet" href="../ui/styles.css">
+<div id="groups-container"></div>
+<button id="apply-btn"></button>
+<script src="../ui/app.js"></script>
+<script>
+  function check(condition, message) {
+    if (!condition) throw new Error(message);
+  }
+
+  try {
+    const id = 'group "A"';
+    const tracks = Array.from({ length: 36 }, (_, i) => ({ id: i + 2 }));
+    for (const key of [id, "B"]) {
+      state.groups.push({
+        id: key, files: [{ filename: "movie.mkv" }],
+        audioTracks: [{ id: 0 }, { id: 1 }], subtitleTracks: tracks,
+        currentDefaultAudio: 1, currentDefaultSubtitle: null,
+      });
+      state.trackKeep[key] = {
+        audio: new Set([0, 1]), subtitle: new Set(tracks.map(t => t.id)),
+      };
+      state.selections[key] = { audioTrackId: 1, subtitleTrackId: null };
+    }
+    renderGroups();
+    const [audio, subs] = document.querySelectorAll(".track-section");
+    const selection = state.selections[id];
+    const kept = state.trackKeep[id];
+    audio.querySelector('[data-action="remove"]').click();
+    check(!kept.audio.size && selection.audioTrackId === null, "Clear audio");
+    check(kept.subtitle.size === 36 && state.trackKeep.B.audio.size === 2, "Isolation");
+    audio.querySelector('[data-action="restore"]').click();
+    check(kept.audio.size === 2 && selection.audioTrackId === 1, "Original default");
+    subs.querySelector('[data-action="remove"]').click();
+    check(subs.querySelectorAll(".track-removed").length === 36, "Clear subtitles");
+    const toggle = n => subs.querySelector('button[data-track-id="' + n + '"]').click();
+    toggle(30);
+    toggle(4);
+    check(selection.subtitleTrackId === 30 && kept.subtitle.size === 2, "First restored");
+    subs.querySelector('input[value="4"]').click();
+    check(selection.subtitleTrackId === 4, "Manual default");
+    toggle(4);
+    check(selection.subtitleTrackId === 30, "Fallback default");
+    subs.querySelector('[data-action="restore"]').click();
+    check(kept.subtitle.size === 36 && selection.subtitleTrackId === 30, "Restore all");
+    document.body.textContent = "PASS";
+  } catch (error) {
+    document.body.textContent = "FAIL " + error;
+  }
+</script>

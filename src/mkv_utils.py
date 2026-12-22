@@ -121,13 +121,22 @@ def get_track_info(file_path: str) -> Optional[dict]:
         proc = subprocess.run(
             ["mkvmerge", "-J", file_path],
             capture_output=True,
-            text=True,
+            # mkvmerge emits UTF-8 JSON even on Windows with a legacy code page.
+            encoding="utf-8-sig",
+            errors="replace",
             timeout=30,
             **SUBPROCESS_FLAGS,
         )
 
+        if not proc.stdout or not proc.stdout.strip():
+            return {
+                "audioTracks": [],
+                "subtitleTracks": [],
+                "error": proc.stderr or "mkvmerge returned no track information",
+            }
+
         if proc.returncode != 0:
-            return {"audioTracks": [], "subtitleTracks": [], "error": proc.stderr}
+            return {"audioTracks": [], "subtitleTracks": [], "error": proc.stderr or proc.stdout}
 
         data = json.loads(proc.stdout)
 

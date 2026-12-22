@@ -88,9 +88,9 @@ Download and run `MKVDefaultTrackSwitcher-Windows.exe`. You do not have to insta
    - The number of files in that group
    - A list of audio tracks with language, codec, and channel info
    - A list of subtitle tracks with language and format info
-4. **To set defaults:** Click on the track you want as the default (radio button selection)
-5. **To remove tracks:** Hover over a track and click the ✕ icon — the track will be grayed out and marked for removal
-6. Click **"Apply Changes"** to update all files
+4. Hover over a track and click **×** to mark it for removal. To keep just a few tracks, click **Remove all** in the audio or subtitle list, then click **+** beside each track you want to keep. **Restore all** brings back every track in that list.
+5. The first track you restore to an empty list becomes the default. Click another track to change the default.
+6. Check the number of tracks kept in each group before clicking **Apply Changes**. This updates every file in the group and permanently removes the tracks you marked.
 7. Progress will show details like `Processing 5/12: filename.mkv` as it works
 
 ## Building the Executable

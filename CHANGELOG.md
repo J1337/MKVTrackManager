@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.0
+
+- Added **Remove all** and **Restore all** to each audio and subtitle list. Each list shows how many tracks you’re keeping.
+- Added a green **+** to restore individual tracks. The first track you restore to an empty list becomes the default.
+- Fixed a Windows encoding issue that prevented some MKV files with non-ASCII metadata from loading.
+
 ## 1.1.0
 
 - Added drag-and-drop support for MKV files and folders.

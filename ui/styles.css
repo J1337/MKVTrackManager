@@ -523,12 +523,29 @@ header .subtitle {
 
 .track-section-header {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 10px;
     margin-bottom: 14px;
     color: var(--text-primary);
     font-weight: 600;
     font-size: 0.95rem;
+}
+
+.track-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-left: auto;
+    color: var(--text-secondary);
+    font-size: 0.8rem;
+    font-weight: 400;
+}
+
+.track-actions .btn {
+    padding: 6px 10px;
+    font-size: inherit;
 }
 
 .track-section-icon {
@@ -551,13 +568,13 @@ header .subtitle {
     align-items: center;
 }
 
-.track-row.track-removed .track-option {
-    opacity: 0.4;
+.track-row.track-removed .track-info {
+    opacity: 0.65;
     text-decoration: line-through;
 }
 
-.track-row.track-removed .track-option:hover {
-    opacity: 0.5;
+.track-row.track-removed .radio-custom {
+    opacity: 0.4;
 }
 
 .no-tracks {
@@ -587,7 +604,8 @@ header .subtitle {
     border-color: var(--border-light);
 }
 
-.track-option:hover:not(.disabled) .track-remove-btn {
+.track-option:hover:not(.disabled) .track-remove-btn,
+.track-remove-btn:focus-visible {
     opacity: 1;
 }
 

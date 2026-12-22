@@ -193,7 +193,6 @@ async function scanFiles(paths, preserveMessages = false) {
     }
 
     renderGroups();
-    updateApplyButton();
     showProgress(false);
 
     if (state.groups.length === 0) {
@@ -219,6 +218,7 @@ async function scanFiles(paths, preserveMessages = false) {
   }
 
   state.isProcessing = false;
+  updateApplyButton();
 }
 
 // Render all groups
@@ -234,14 +234,9 @@ function renderGroups() {
     .map((group, index) => renderGroup(group, index))
     .join("");
 
-  // Add event listeners for radio buttons (default selection)
-  container.querySelectorAll('input[type="radio"]').forEach((radio) => {
-    radio.addEventListener("change", handleTrackSelection);
-  });
-
-  // Add event listeners for remove/restore buttons
-  container.querySelectorAll(".track-remove-btn").forEach((btn) => {
-    btn.addEventListener("click", handleTrackRemoveClick);
+  container.querySelectorAll(".track-section").forEach((section) => {
+    section.addEventListener("change", handleTrackSelection);
+    section.addEventListener("click", handleTrackRemoveClick);
   });
 
   // Add event listeners for toggle buttons
@@ -287,7 +282,7 @@ function renderGroup(group, index) {
             </div>
 
             <div class="group-content">
-                <div class="track-section">
+                <div class="track-section" data-type="audio">
                     <div class="track-section-header">
                         <svg class="track-section-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                             <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
@@ -295,18 +290,20 @@ function renderGroup(group, index) {
                             <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
                         </svg>
                         Audio Tracks
+                        <div class="track-actions">${renderTrackActions(group, "audio")}</div>
                     </div>
                     <div class="track-options">
                         ${renderTrackOptions(group, "audio", index)}
                     </div>
                 </div>
 
-                <div class="track-section">
+                <div class="track-section" data-type="subtitle">
                     <div class="track-section-header">
                         <svg class="track-section-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                             <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
                         </svg>
                         Subtitle Tracks
+                        <div class="track-actions">${renderTrackActions(group, "subtitle")}</div>
                     </div>
                     <div class="track-options">
                         ${renderTrackOptions(group, "subtitle", index)}
@@ -317,12 +314,24 @@ function renderGroup(group, index) {
     `;
 }
 
+function renderTrackActions(group, type) {
+  const total = group[`${type}Tracks`].length;
+  if (!total) return "";
+  const kept = state.trackKeep[group.id][type].size;
+  return `
+    <span>${kept} of ${total} kept</span>
+    <button type="button" class="btn btn-secondary" data-action="remove"
+            aria-label="Remove all ${type} tracks" ${kept === 0 ? "disabled" : ""}>Remove all</button>
+    <button type="button" class="btn btn-secondary" data-action="restore"
+            aria-label="Restore all ${type} tracks" ${kept === total ? "disabled" : ""}>Restore all</button>
+  `;
+}
+
 // Render track options for a group
 function renderTrackOptions(group, trackType, groupIndex) {
   const tracks =
     trackType === "audio" ? group.audioTracks : group.subtitleTracks;
-  const inputName = `${group.id}-${trackType}`;
-  const checkboxName = `${group.id}-${trackType}-keep`;
+  const inputName = `group-${groupIndex}-${trackType}`;
 
   if (!tracks || tracks.length === 0) {
     return '<div class="no-tracks">No tracks found</div>';
@@ -382,7 +391,7 @@ function renderTrackOptions(group, trackType, groupIndex) {
                             data-track-type="${trackType}"
                             data-track-id="${track.id}"
                             title="${isKept ? "Remove this track" : "Restore this track"}">
-                        ${isKept ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg>' : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M19 6v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6m3 0V4a2 2 0 012-2h4a2 2 0 012 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg>'}
+                        ${isKept ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg>' : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>'}
                     </button>
                 </label>
             </div>
@@ -421,50 +430,43 @@ function handleTrackSelection(event) {
 
 // Handle track remove/restore button click
 function handleTrackRemoveClick(event) {
+  const btn = event.target.closest("button");
+  if (!btn || state.isProcessing) return;
   event.preventDefault();
-  event.stopPropagation();
 
-  const btn = event.currentTarget;
-  const groupId = btn.dataset.groupId;
-  const trackType = btn.dataset.trackType;
-  const trackId = parseInt(btn.dataset.trackId, 10);
+  const section = event.currentTarget;
+  const type = section.dataset.type;
+  const groupId = section.closest(".group-card").dataset.groupId;
+  const index = state.groups.findIndex((group) => group.id === groupId);
+  const group = state.groups[index];
+  const tracks = group[`${type}Tracks`];
+  const kept = state.trackKeep[groupId][type];
+  const selection = state.selections[groupId];
+  const key = `${type}TrackId`;
 
-  if (!state.trackKeep[groupId]) {
-    state.trackKeep[groupId] = { audio: new Set(), subtitle: new Set() };
-  }
-
-  const keepSet = state.trackKeep[groupId][trackType];
-  const isCurrentlyKept = keepSet.has(trackId);
-
-  if (isCurrentlyKept) {
-    // Remove the track
-    keepSet.delete(trackId);
-
-    // If this was the default track, select another one
-    const selection = state.selections[groupId];
-    if (trackType === "audio" && selection?.audioTrackId === trackId) {
-      const group = state.groups.find((g) => g.id === groupId);
-      const otherKept = group?.audioTracks.find(
-        (t) => t.id !== trackId && keepSet.has(t.id),
-      );
-      selection.audioTrackId = otherKept?.id ?? null;
-    } else if (
-      trackType === "subtitle" &&
-      selection?.subtitleTrackId === trackId
-    ) {
-      const group = state.groups.find((g) => g.id === groupId);
-      const otherKept = group?.subtitleTracks.find(
-        (t) => t.id !== trackId && keepSet.has(t.id),
-      );
-      selection.subtitleTrackId = otherKept?.id ?? null;
-    }
+  if (btn.dataset.action === "remove") {
+    kept.clear();
+    selection[key] = null;
+  } else if (btn.dataset.action === "restore") {
+    tracks.forEach((track) => kept.add(track.id));
+    selection[key] ??= type === "audio"
+      ? group.currentDefaultAudio
+      : group.currentDefaultSubtitle;
   } else {
-    // Restore the track
-    keepSet.add(trackId);
+    const id = Number(btn.dataset.trackId);
+    if (kept.has(id)) {
+      kept.delete(id);
+      if (selection[key] === id) {
+        selection[key] = tracks.find((track) => kept.has(track.id))?.id ?? null;
+      }
+    } else {
+      if (!kept.size) selection[key] = id;
+      kept.add(id);
+    }
   }
 
-  // Re-render to update the UI
-  renderGroups();
+  section.querySelector(".track-actions").innerHTML = renderTrackActions(group, type);
+  section.querySelector(".track-options").innerHTML = renderTrackOptions(group, type, index);
   updateApplyButton();
 }
 
@@ -774,5 +776,5 @@ function escapeHtml(text) {
   if (text === null || text === undefined) return "";
   const div = document.createElement("div");
   div.textContent = String(text);
-  return div.innerHTML;
+  return div.innerHTML.replaceAll('"', "&quot;");
 }

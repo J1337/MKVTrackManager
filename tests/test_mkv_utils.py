@@ -21,6 +21,29 @@ def track_info(audio=None, subtitles=None):
     }
 
 
+class TrackInfoTests(unittest.TestCase):
+    def test_reads_utf8_track_name(self):
+        run = subprocess.run
+        payload = '{"tracks":[{"type":"subtitles","properties":{"track_name":"日本語"}}]}'
+
+        def emit_metadata(command, **kwargs):
+            script = f"import sys; sys.stdout.buffer.write({payload.encode('utf-8')!r})"
+            return run([sys.executable, "-c", script], **kwargs)
+
+        with patch.object(subprocess, "run", side_effect=emit_metadata):
+            info = mkv_utils.get_track_info("movie.mkv")
+
+        self.assertIsNone(info["error"])
+        self.assertEqual(info["subtitleTracks"][0]["name"], "日本語")
+
+    def test_missing_output_reports_mkvmerge_error(self):
+        for output in (None, "", "  "):
+            with self.subTest(output=output), patch.object(subprocess, "run") as run:
+                run.return_value = subprocess.CompletedProcess([], 0, output, "")
+                info = mkv_utils.get_track_info("movie.mkv")
+                self.assertIn("mkvmerge", info["error"])
+
+
 class TrackGroupingTests(unittest.TestCase):
     def test_signature_keeps_track_order_and_ids(self):
         first = track_info(

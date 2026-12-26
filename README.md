@@ -14,7 +14,7 @@ Otherwise, [download and install MKVToolNix for Windows](https://mkvtoolnix.down
 
 ## Download
 
-Open the [latest release](https://github.com/J1337/MKVTrackManager/releases/latest) and click `mkv-trackmanager.exe` under **Assets**.
+[Download mkv-trackmanager.exe](https://github.com/J1337/MKVTrackManager/releases/latest/download/mkv-trackmanager.exe) · [View release notes](https://github.com/J1337/MKVTrackManager/releases/latest)
 
 MKV Track Manager is a portable application. No installation is required. Double-click the downloaded file to start the app.
 

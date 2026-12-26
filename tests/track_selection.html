@@ -3,9 +3,12 @@
 <title>Track selection tests</title>
 <link rel="stylesheet" href="../ui/styles.css">
 <div id="groups-container"></div>
-<button id="apply-btn"></button>
+<button id="apply-btn" class="btn btn-success"></button>
+<div id="error-container"></div>
+<div id="progress-container"><span id="progress-text"></span><div id="progress-bar" class="progress-fill"></div></div>
+<div id="drop-zone"></div><div id="apply-section"></div>
 <script src="../ui/app.js"></script>
-<script>
+<script type="module">
   function check(condition, message) {
     if (!condition) throw new Error(message);
   }
@@ -15,7 +18,7 @@
     const tracks = Array.from({ length: 36 }, (_, i) => ({ id: i + 2 }));
     for (const key of [id, "B"]) {
       state.groups.push({
-        id: key, files: [{ filename: "movie.mkv" }],
+        id: key, files: [{ filename: "movie.mkv", path: key + ".mkv" }],
         audioTracks: [{ id: 0 }, { id: 1 }], subtitleTracks: tracks,
         currentDefaultAudio: 1, currentDefaultSubtitle: null,
       });
@@ -36,15 +39,66 @@
     subs.querySelector('[data-action="remove"]').click();
     check(subs.querySelectorAll(".track-removed").length === 36, "Clear subtitles");
     const toggle = n => subs.querySelector('button[data-track-id="' + n + '"]').click();
+    const untouched = subs.querySelector('input[value="5"]');
     toggle(30);
     toggle(4);
+    check(untouched.isConnected, "Unchanged rows stay in place");
     check(selection.subtitleTrackId === 30 && kept.subtitle.size === 2, "First restored");
     subs.querySelector('input[value="4"]').click();
     check(selection.subtitleTrackId === 4, "Manual default");
     toggle(4);
     check(selection.subtitleTrackId === 30, "Fallback default");
+    check(subs.querySelector('input:checked').value === "30", "Fallback radio");
     subs.querySelector('[data-action="restore"]').click();
     check(kept.subtitle.size === 36 && selection.subtitleTrackId === 30, "Restore all");
+    toggle(4);
+    const [first, second] = document.querySelectorAll(".group-card");
+    const header = first.querySelector("summary");
+    const green = getComputedStyle(subs.querySelector(".track-restore-btn")).color;
+    for (const id of ["apply-btn", "progress-bar"]) {
+      check(getComputedStyle(document.getElementById(id)).backgroundColor === green, id + " green");
+    }
+    check(first.open && second.open, "Groups start expanded");
+    header.querySelector(".group-toggle").click();
+    check(!first.open && second.open, "Independent collapse");
+    check(header.offsetHeight && first.querySelector(".file-count").offsetHeight, "Summary stays visible");
+    check(first.clientHeight === header.offsetHeight && !first.querySelector(".file-list").checkVisibility() && !audio.checkVisibility() && !subs.checkVisibility(), "Whole group hidden");
+    header.click();
+    check(first.open && subs.querySelector("input:checked").value === "30" && !kept.subtitle.has(4), "Selections survive expansion");
+    header.click();
+    let progress, refreshed = false;
+    const messages = [];
+    const progressText = document.getElementById("progress-text");
+    let elapsed = 0;
+    performance.now = () => elapsed;
+    window.pywebview = { api: {
+      async remux_file() {
+        messages.push(progressText.textContent);
+        elapsed += 5000;
+        window.onRemuxProgress(50);
+        messages.push(progressText.textContent);
+        progress = document.getElementById("progress-bar").style.width;
+        window.onRemuxProgress(100);
+        messages.push(progressText.textContent);
+        return { success: true };
+      },
+      async apply_track_defaults() { return { success: true, unchanged: true }; },
+      async scan_files(paths, refresh) {
+        refreshed = refresh && paths.length === 2 && state.isProcessing;
+        return { groups: state.groups };
+      },
+    }};
+    await handleApplyChanges();
+    delete performance.now;
+    delete window.pywebview;
+    const success = document.querySelector(".success-container");
+    check(getComputedStyle(success).color === green && getComputedStyle(success).borderTopColor === green, "Success green");
+    check(getComputedStyle(success, "::before").color === green, "Check mark green");
+    check(progress === "25%", "Fractional batch progress");
+    for (const [index, percent] of [0, 50, 100].entries()) {
+      check(messages[index] === `File 1 of 2 · Remuxing ${percent}% · movie.mkv`, "Stable progress label");
+    }
+    check(refreshed && !state.isProcessing, "Refresh before unlocking");
     document.body.textContent = "PASS";
   } catch (error) {
     document.body.textContent = "FAIL " + error;

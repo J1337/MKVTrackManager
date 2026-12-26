@@ -1,3 +1,3 @@
 """
-MKV Track Changer - Source package.
+MKV Track Manager - Source package.
 """

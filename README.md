@@ -1,160 +1,61 @@
-# MKV Default Track Switcher
+# MKV Track Manager
 
-A Windows desktop application to set default audio and subtitle tracks in MKV files and remove unwanted tracks.
-
-> [!IMPORTANT]
-> This application requires [MKVToolNix](https://mkvtoolnix.download/). MKVToolNix is not included in the download and must be installed separately.
-
-## Features
-
-- **Drag and drop MKV files or folders** (scans folders recursively)
-- **File and folder pickers** for users who prefer standard dialogs
-- **Automatic grouping** — Files with identical track layouts are grouped together for batch processing
-- **Set default tracks** — Choose which audio and subtitle tracks should be the default
-- **Remove unwanted tracks** — Delete tracks you don't need (e.g., foreign language subtitles)
-- **Smart UI** — Handle multiple groups with different track layouts in a single session
-- **Fast metadata changes** — Changing default tracks is instant (no re-encoding)
-
-## How It Works
-
-The app uses two tools from MKVToolNix under the hood:
-
-| Operation | Tool Used | Speed | What Happens |
-|-----------|-----------|-------|--------------|
-| **Change default tracks** | `mkvpropedit` | Fast (~milliseconds) | Only modifies metadata flags in the file header |
-| **Remove tracks** | `mkvmerge` | Slower (~3-10 seconds per file) | Remuxes the file, creating a new copy with only selected tracks |
-
-### Why the speed difference?
-
-- **`mkvpropedit`** edits the file in-place — it just flips a few bytes in the header
-- **`mkvmerge`** has to read the entire file and write a new one with only the tracks you want to keep
+Set the default audio and subtitle tracks in MKV files or remove tracks you don’t want. You can edit one file or multiple files at once.
 
 ## Requirements
 
-- Windows 10 or Windows 11
+- Windows 10 or 11
 
-### MKVToolNix (Required)
+### MKVToolNix (required)
 
-Install [MKVToolNix](https://mkvtoolnix.download/) before you start the application. The app uses its `mkvmerge` and `mkvpropedit` tools and does not include them in the EXE.
+If you already have MKVToolNix installed, skip ahead to [Download](#download).
 
-Make sure `mkvmerge` and `mkvpropedit` are available in your system PATH. You can verify by running:
+Otherwise, [download and install MKVToolNix for Windows](https://mkvtoolnix.download/downloads.html#windows) before opening MKV Track Manager.
 
-```powershell
-mkvmerge --version
-mkvpropedit --version
-```
+## Download
 
-## Installation
+Open the [latest release](https://github.com/J1337/MKVTrackManager/releases/latest) and click `mkv-trackmanager.exe` under **Assets**.
 
-This project provides a Windows build only.
+MKV Track Manager is a portable application. No installation is required. Double-click the downloaded file to start the app.
 
-### Option 1: Use the Standalone Executable (Recommended)
+## How to use it
 
-Download from the [Releases](../../releases) page:
+Drag files or folders into the window, or click **Select File** or **Select Folder**.
 
-Download and run `MKVDefaultTrackSwitcher-Windows.exe`. You do not have to install the application itself, but you must install MKVToolNix first.
+![MKV Track Manager showing where to drop files or folders](docs/start.png)
 
-### Option 2: Run from Source
+Files with the same audio and subtitle tracks appear together. Each group has its own settings, and your choices apply to every file in that group.
 
-1. Clone or download this repository
+- **Choose a default.** Click the audio or subtitle track you want to use by default. You can still switch to any other track you keep during playback.
+- **Remove a track.** Hover over it and click **×**. The track will appear crossed out. Click **+** to undo that choice.
+- **Keep only a few tracks.** Click **Remove all** in the audio or subtitle list, then click **+** beside each track you want to keep. The first track you restore becomes the default.
 
-2. Create a virtual environment (recommended):
-   ```powershell
-   python -m venv venv
-   ```
+![Japanese audio and English subtitles selected as defaults, with Spanish subtitles marked for removal](docs/tracks.png)
 
-3. Activate the virtual environment:
-   ```powershell
-   venv\Scripts\activate
-   ```
+Review each group, then click **Apply Changes**. **This permanently removes crossed-out tracks from the original files.**
 
-4. Install dependencies:
-   ```powershell
-   pip install -r requirements.txt
-   ```
+Changing defaults is usually quick. Removing tracks takes longer because the app rewrites each file without re-encoding the video.
 
-5. Run the application:
-   ```powershell
-   python main.py
-   ```
+<details>
+<summary>Run from source or build the Windows app</summary>
 
-## Usage
-
-### Basic Workflow
-
-1. Drop one or more MKV files or folders into the app. You can also click **"Select File"** or **"Select Folder"**.
-2. The app will scan all MKV files and group them by their track layout
-3. For each group, you'll see:
-   - The number of files in that group
-   - A list of audio tracks with language, codec, and channel info
-   - A list of subtitle tracks with language and format info
-4. Hover over a track and click **×** to mark it for removal. To keep just a few tracks, click **Remove all** in the audio or subtitle list, then click **+** beside each track you want to keep. **Restore all** brings back every track in that list.
-5. The first track you restore to an empty list becomes the default. Click another track to change the default.
-6. Check the number of tracks kept in each group before clicking **Apply Changes**. This updates every file in the group and permanently removes the tracks you marked.
-7. Progress will show details like `Processing 5/12: filename.mkv` as it works
-
-## Building the Executable
-
-To create a standalone executable:
+Install MKVToolNix and Python 3.11, then download or clone this repository. To run the app from source, open PowerShell in the project folder and run these commands.
 
 ```powershell
-pip install pyinstaller
-pyinstaller --noconfirm --clean "MKV Default Track Switcher.spec"
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe main.py
 ```
 
-The executable will be created in the `dist` folder.
+To build the Windows executable, close the app and run these commands in the same folder.
 
-## Project Structure
-
-```
-MKVDefaultTrackSwitcher/
-├── main.py              # Application entry point
-├── requirements.txt     # Python dependencies
-├── README.md            # This file
-├── LICENSE              # GPL v3 License
-├── MKV Default Track Switcher.spec  # PyInstaller configuration
-├── src/
-│   ├── __init__.py      # Package marker
-│   ├── api.py           # Python API exposed to JavaScript frontend
-│   └── mkv_utils.py     # MKV file operations (mkvmerge/mkvpropedit wrappers)
-└── ui/
-    ├── index.html       # Main UI structure
-    ├── styles.css       # Dark mode styles
-    └── app.js           # Frontend JavaScript logic
+```powershell
+.\.venv\Scripts\python.exe -m pip install pyinstaller
+.\.venv\Scripts\python.exe -m PyInstaller --clean "MKV Track Manager.spec"
 ```
 
-## Troubleshooting
+The executable is saved as `dist\MKV Track Manager.exe`.
 
-### "MKVToolNix not found" error
+</details>
 
-Make sure MKVToolNix is installed and the executables are in your PATH:
-
-- The installer should add them automatically. If not, add `C:\Program Files\MKVToolNix` to your PATH.
-
-### Track removal fails but changing defaults works
-
-Some MKV files have minor structural issues that prevent remuxing. The app will show an error like:
-
-> "File has structural issues. Try changing defaults without removing tracks."
-
-This means:
-- The original file has some internal corruption (but is still playable)
-- You can still change the default tracks — just keep all tracks checked
-- If you need to remove tracks, try re-downloading the file or remuxing it with another tool first
-
-### Antivirus warning when running the executable
-
-PyInstaller-generated executables are sometimes flagged as false positives. You can:
-
-- Add an exception in your antivirus software
-- Run from source instead using `python main.py`
-
-## License
-
-This project is licensed under the GNU General Public License v3.0 - see the [LICENSE](LICENSE) file for details.
-
-This means you are free to use, modify, and distribute this software, but any modifications must also be open-sourced under the same license.
-
-### Third-Party Software
-
-This application requires [MKVToolNix](https://mkvtoolnix.download/), which is also GPL-licensed. MKVToolNix is not bundled with this application - users must install it separately.
+[License (GPL v3)](LICENSE)

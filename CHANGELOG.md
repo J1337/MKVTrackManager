@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.3.0
+
+- Renamed the app to MKV Track Manager and simplified the dark theme.
+- Added a Windows setup guide with screenshots. The app now checks standard MKVToolNix installation folders automatically.
+- Removed an extra full-file copy when removing tracks. The original stays in place until the new file passes validation.
+- Added per-file remux progress and checks for changes to the source file during processing.
+- Sped up folder scans and skipped writes when the selected defaults already match.
+
 ## 1.2.0
 
 - Added **Remove all** and **Restore all** to each audio and subtitle list. Each list shows how many tracks you’re keeping.

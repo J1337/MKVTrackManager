@@ -22,7 +22,7 @@ exe = EXE(
     a.binaries,
     a.datas,
     [],
-    name='MKV Default Track Switcher',
+    name='MKV Track Manager',
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,

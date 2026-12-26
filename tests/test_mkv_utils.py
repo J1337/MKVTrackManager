@@ -21,6 +21,20 @@ def track_info(audio=None, subtitles=None):
     }
 
 
+class ToolDiscoveryTests(unittest.TestCase):
+    def test_windows_install_without_path(self):
+        with tempfile.TemporaryDirectory() as root:
+            folder = Path(root) / "MKVToolNix"
+            folder.mkdir()
+            for name in ("mkvmerge", "mkvpropedit"):
+                (folder / f"{name}.exe").touch()
+            with patch.object(sys, "platform", "win32"), patch.dict(
+                os.environ, {"ProgramW6432": "", "ProgramFiles": root}
+            ), patch.object(mkv_utils.shutil, "which", return_value=None):
+                for name in ("mkvmerge", "mkvpropedit"):
+                    self.assertEqual(mkv_utils._find_tool(name), str(folder / f"{name}.exe"))
+
+
 class TrackInfoTests(unittest.TestCase):
     def test_reads_utf8_track_name(self):
         run = subprocess.run
@@ -112,13 +126,47 @@ class RemuxTests(unittest.TestCase):
 
             with patch.object(
                 mkv_utils, "get_track_info", side_effect=[source_info, output_info]
-            ), patch.object(mkv_utils.subprocess, "run", side_effect=run_mkvmerge):
+            ), patch.object(
+                mkv_utils.subprocess, "run", side_effect=run_mkvmerge
+            ), patch.object(mkv_utils.shutil, "copy2") as copy:
                 result = mkv_utils.remux_file(source, [1], [3], 1, 3)
 
             self.assertTrue(result["success"])
+            copy.assert_not_called()
+            self.assertEqual(os.listdir(directory), ["movie.mkv"])
             self.assertNotIn("--engage", captured_command)
             self.assertIn("--audio-tracks", captured_command)
             self.assertEqual(Path(source).read_bytes(), b"y" * 80)
+
+    def test_remux_preserves_original_if_commit_fails_or_is_interrupted(self):
+        info = track_info(audio=[{"id": 1, "isDefault": True}])
+        for step, error in [
+            ("fsync", OSError("disk full")),
+            ("replace", PermissionError("file in use")),
+            ("replace", KeyboardInterrupt()),
+        ]:
+            with self.subTest(error=error), tempfile.TemporaryDirectory() as directory:
+                source = Path(directory) / "movie.mkv"
+                source.write_bytes(b"original")
+
+                def run_mkvmerge(command, **_kwargs):
+                    Path(command[2]).write_bytes(b"new video")
+                    return subprocess.CompletedProcess(command, 0, "", "")
+
+                with patch.object(mkv_utils, "get_track_info", return_value=info), patch.object(
+                    subprocess, "run", side_effect=run_mkvmerge
+                ), patch.object(os, step, side_effect=error):
+                    if isinstance(error, KeyboardInterrupt):
+                        with self.assertRaises(KeyboardInterrupt):
+                            mkv_utils.remux_file(str(source), [1], [], 1, None)
+                    else:
+                        result = mkv_utils.remux_file(str(source), [1], [], 1, None)
+                        self.assertFalse(result["success"])
+                        self.assertIn(str(error), result["error"])
+                        self.assertEqual(os.listdir(directory), ["movie.mkv"])
+
+                self.assertEqual(source.read_bytes(), b"original")
+                self.assertEqual(mkv_utils.scan_mkv_files(directory), [str(source)])
 
     def test_remux_preserves_original_on_structural_warning(self):
         source_info = track_info(audio=[{"id": 1}], subtitles=[])

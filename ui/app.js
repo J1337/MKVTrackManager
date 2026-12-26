@@ -1,4 +1,4 @@
-// MKV Track Changer - Frontend JavaScript
+// MKV Track Manager - Frontend JavaScript
 
 // Application state
 const state = {
@@ -157,6 +157,7 @@ async function handleSelectFolder() {
 // Scan files and group by track layout
 async function scanFiles(paths, preserveMessages = false) {
   state.isProcessing = true;
+  updateApplyButton();
   if (!preserveMessages) {
     hideError();
     hideSuccessMessage();
@@ -165,18 +166,21 @@ async function scanFiles(paths, preserveMessages = false) {
   hidePlaceholder();
 
   try {
-    const result = await pywebview.api.scan_files(paths);
+    const result = await pywebview.api.scan_files(paths, preserveMessages);
 
     if (result.error) {
       showError(result.error);
       showPlaceholder();
       showProgress(false);
+      state.groups = [];
       state.isProcessing = false;
+      updateApplyButton();
       return;
     }
 
     state.groups = result.groups || [];
     state.selections = {};
+    state.trackKeep = {};
 
     // Initialize selections with current defaults
     for (const group of state.groups) {
@@ -212,6 +216,7 @@ async function scanFiles(paths, preserveMessages = false) {
     }
   } catch (error) {
     console.error("Error scanning files:", error);
+    state.groups = [];
     showError("Failed to scan files: " + error);
     showPlaceholder();
     showProgress(false);
@@ -238,11 +243,6 @@ function renderGroups() {
     section.addEventListener("change", handleTrackSelection);
     section.addEventListener("click", handleTrackRemoveClick);
   });
-
-  // Add event listeners for toggle buttons
-  container.querySelectorAll(".toggle-files-btn").forEach((btn) => {
-    btn.addEventListener("click", handleToggleFiles);
-  });
 }
 
 // Render a single group
@@ -250,26 +250,23 @@ function renderGroup(group, index) {
   const fileCount = group.files.length;
   const fileLabel = fileCount === 1 ? "1 file" : `${fileCount} files`;
 
-  // Preview of files
-  const previewFiles = group.files.slice(0, 3);
-  const previewText = previewFiles
-    .map((f) => escapeHtml(f.filename))
-    .join(", ");
-  const moreText = fileCount > 3 ? ` (+${fileCount - 3} more)` : "";
-
   return `
-        <div class="group-card fade-in" data-group-id="${escapeHtml(group.id)}">
-            <div class="group-header" data-group-id="${escapeHtml(group.id)}">
-                <div class="group-title">
-                    <h3>Group ${index + 1}</h3>
+        <details class="group-card fade-in" data-index="${index}" open>
+            <summary class="group-header">
+                <span class="group-title">
+                    <span class="group-name">Group ${index + 1}</span>
                     <span class="file-count">${fileLabel}</span>
-                </div>
-                <button class="toggle-files-btn btn btn-secondary" data-group-id="${escapeHtml(group.id)}" style="padding: 6px 12px; font-size: 0.8rem;">
-                    Hide Files
-                </button>
-            </div>
+                </span>
+                <span class="group-toggle btn btn-secondary">
+                    <span class="collapse-label">Collapse</span>
+                    <span class="expand-label">Expand</span>
+                    <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M6 9l6 6 6-6"/>
+                    </svg>
+                </span>
+            </summary>
 
-            <div class="file-list" id="file-list-${index}">
+            <div class="file-list">
                 <div class="file-list-header">
                     <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width: 14px; height: 14px;">
                         <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
@@ -310,7 +307,7 @@ function renderGroup(group, index) {
                     </div>
                 </div>
             </div>
-        </div>
+        </details>
     `;
 }
 
@@ -331,80 +328,66 @@ function renderTrackActions(group, type) {
 function renderTrackOptions(group, trackType, groupIndex) {
   const tracks =
     trackType === "audio" ? group.audioTracks : group.subtitleTracks;
-  const inputName = `group-${groupIndex}-${trackType}`;
 
   if (!tracks || tracks.length === 0) {
     return '<div class="no-tracks">No tracks found</div>';
   }
 
-  const currentSelection = state.selections[group.id];
-  const selectedId =
-    trackType === "audio"
-      ? currentSelection?.audioTrackId
-      : currentSelection?.subtitleTrackId;
+  return tracks.map((track) => renderTrackRow(group, trackType, groupIndex, track)).join("");
+}
 
-  const keepSet = state.trackKeep[group.id]?.[trackType] || new Set();
+function renderTrackRow(group, trackType, groupIndex, track) {
+  const inputName = `group-${groupIndex}-${trackType}`;
+  const isSelected = track.id === state.selections[group.id][`${trackType}TrackId`];
+  const isKept = state.trackKeep[group.id][trackType].has(track.id);
 
-  return tracks
-    .map((track) => {
-      const isSelected = track.id === selectedId;
-      const isKept = keepSet.has(track.id);
-
-      // Build display label
-      let label = "";
-      if (track.language) {
-        label += track.language.toUpperCase();
-      }
-      if (track.name) {
-        label += label ? ` - ${track.name}` : track.name;
-      }
-      if (!label) {
-        label = `Track ${track.id}`;
-      }
-
-      // Build details
-      let details = [];
-      if (track.codec) details.push(track.codec);
-      if (track.channels) details.push(track.channels);
-      if (track.isForced) details.push("Forced");
-      const detailsStr = details.join(" • ");
-
-      return `
-            <div class="track-row ${!isKept ? "track-removed" : ""}">
-                <label class="track-option ${isSelected ? "selected" : ""} ${!isKept ? "disabled" : ""}" for="${inputName}-${track.id}">
-                    <input type="radio"
-                           id="${inputName}-${track.id}"
-                           name="${inputName}"
-                           value="${track.id}"
-                           data-group-id="${escapeHtml(group.id)}"
-                           data-track-type="${trackType}"
-                           ${isSelected ? "checked" : ""}
-                           ${!isKept ? "disabled" : ""}>
-                    <span class="radio-custom"></span>
-                    <span class="track-info">
-                        <span class="track-name">${escapeHtml(label)}</span>
-                        ${detailsStr ? `<span class="track-details">${escapeHtml(detailsStr)}</span>` : ""}
-                    </span>
-                    <button type="button"
-                            class="track-remove-btn ${!isKept ? "track-restore-btn" : ""}"
-                            data-group-id="${escapeHtml(group.id)}"
-                            data-track-type="${trackType}"
-                            data-track-id="${track.id}"
-                            title="${isKept ? "Remove this track" : "Restore this track"}">
-                        ${isKept ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg>' : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>'}
-                    </button>
-                </label>
-            </div>
-        `;
-    })
-    .join("");
+  // Build display label
+  let label = "";
+  if (track.language) {
+    label += track.language.toUpperCase();
+  }
+  if (track.name) {
+    label += label ? ` - ${track.name}` : track.name;
+  }
+  if (!label) {
+    label = `Track ${track.id}`;
+  }
+  // Build details
+  let details = [];
+  if (track.codec) details.push(track.codec);
+  if (track.channels) details.push(track.channels);
+  if (track.isForced) details.push("Forced");
+  const detailsStr = details.join(" • ");
+  return `
+        <div class="track-row ${!isKept ? "track-removed" : ""}">
+            <label class="track-option ${isSelected ? "selected" : ""} ${!isKept ? "disabled" : ""}" for="${inputName}-${track.id}">
+                <input type="radio"
+                       id="${inputName}-${track.id}"
+                       name="${inputName}"
+                       value="${track.id}"
+                       ${isSelected ? "checked" : ""}
+                       ${!isKept ? "disabled" : ""}>
+                <span class="radio-custom"></span>
+                <span class="track-info">
+                    <span class="track-name">${escapeHtml(label)}</span>
+                    ${detailsStr ? `<span class="track-details">${escapeHtml(detailsStr)}</span>` : ""}
+                </span>
+                <button type="button"
+                        class="track-remove-btn ${!isKept ? "track-restore-btn" : ""}"
+                        data-track-id="${track.id}"
+                        title="${isKept ? "Remove this track" : "Restore this track"}">
+                    ${isKept ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg>' : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>'}
+                </button>
+            </label>
+        </div>
+    `;
 }
 
 // Handle track selection (default)
 function handleTrackSelection(event) {
   const radio = event.target;
-  const groupId = radio.dataset.groupId;
-  const trackType = radio.dataset.trackType;
+  const groupId = state.groups[radio.closest(".group-card").dataset.index].id;
+  const trackType = event.currentTarget.dataset.type;
   const trackId = parseInt(radio.value, 10);
 
   if (!state.selections[groupId]) {
@@ -418,11 +401,8 @@ function handleTrackSelection(event) {
   }
 
   // Update visual selection state
-  const groupCard = radio.closest(".group-card");
   const section = radio.closest(".track-section");
-  section.querySelectorAll(".track-option").forEach((opt) => {
-    opt.classList.remove("selected");
-  });
+  section.querySelector(".track-option.selected")?.classList.remove("selected");
   radio.closest(".track-option").classList.add("selected");
 
   updateApplyButton();
@@ -436,9 +416,9 @@ function handleTrackRemoveClick(event) {
 
   const section = event.currentTarget;
   const type = section.dataset.type;
-  const groupId = section.closest(".group-card").dataset.groupId;
-  const index = state.groups.findIndex((group) => group.id === groupId);
+  const index = section.closest(".group-card").dataset.index;
   const group = state.groups[index];
+  const groupId = group.id;
   const tracks = group[`${type}Tracks`];
   const kept = state.trackKeep[groupId][type];
   const selection = state.selections[groupId];
@@ -466,28 +446,23 @@ function handleTrackRemoveClick(event) {
   }
 
   section.querySelector(".track-actions").innerHTML = renderTrackActions(group, type);
-  section.querySelector(".track-options").innerHTML = renderTrackOptions(group, type, index);
-  updateApplyButton();
-}
-
-// Handle toggle files list
-function handleToggleFiles(event) {
-  const btn = event.target.closest(".toggle-files-btn");
-  const groupId = btn.dataset.groupId;
-  const groupCard = btn.closest(".group-card");
-  const fileList = groupCard.querySelector(".file-list");
-
-  if (fileList.style.display === "none") {
-    fileList.style.display = "block";
-    btn.textContent = "Hide Files";
+  if (btn.dataset.action) {
+    section.querySelector(".track-options").innerHTML = renderTrackOptions(group, type, index);
   } else {
-    fileList.style.display = "none";
-    btn.textContent = "Show Files";
+    const track = tracks.find((item) => item.id === Number(btn.dataset.trackId));
+    btn.closest(".track-row").outerHTML = renderTrackRow(group, type, index, track);
+    if (selection[key] != null) {
+      const selected = section.querySelector(`input[value="${selection[key]}"]`);
+      selected.checked = true;
+      selected.closest(".track-option").classList.add("selected");
+    }
   }
+  updateApplyButton();
 }
 
 // Update apply button state
 function updateApplyButton() {
+  document.getElementById("groups-container").inert = state.isProcessing;
   const applyBtn = document.getElementById("apply-btn");
   const hasGroups = state.groups.length > 0;
 
@@ -517,6 +492,7 @@ async function handleApplyChanges() {
 
   let processedFiles = 0;
   let failedFiles = 0;
+  let unchanged = 0;
   const errors = [];
 
   try {
@@ -537,15 +513,19 @@ async function handleApplyChanges() {
         subtitleTrackIds.length < group.subtitleTracks.length;
 
       for (const file of group.files) {
-        updateProgress(
-          processedFiles + 1,
-          totalFiles,
-          `${needsRemux ? "Remuxing" : "Processing"}: ${file.filename}`,
-        );
-
+        const label = `File ${processedFiles + 1} of ${totalFiles}`;
         try {
           let result;
           if (needsRemux) {
+            window.onRemuxProgress = (percent) => {
+              // Reserve the last step of the batch bar for output validation.
+              updateProgress(
+                processedFiles + Math.min(percent, 99) / 100,
+                totalFiles,
+                `${label} · Remuxing ${percent}% · ${file.filename}`,
+              );
+            };
+            window.onRemuxProgress(0);
             // Use mkvmerge to remux with only selected tracks
             result = await pywebview.api.remux_file(
               file.path,
@@ -553,16 +533,20 @@ async function handleApplyChanges() {
               subtitleTrackIds,
               selection.audioTrackId,
               selection.subtitleTrackId,
+              group.id,
             );
           } else {
+            updateProgress(processedFiles, totalFiles, `${label} · Processing · ${file.filename}`);
             // Just change defaults with mkvpropedit (fast)
             result = await pywebview.api.apply_track_defaults(
               file.path,
               selection.audioTrackId,
               selection.subtitleTrackId,
+              group.id,
             );
           }
 
+          if (result.unchanged) unchanged++;
           if (!result.success) {
             failedFiles++;
             errors.push({ file: file.filename, error: result.error });
@@ -572,6 +556,8 @@ async function handleApplyChanges() {
           failedFiles++;
           errors.push({ file: file.filename, error: String(error) });
           console.error(`Exception processing ${file.filename}:`, error);
+        } finally {
+          window.onRemuxProgress = null;
         }
 
         processedFiles++;
@@ -588,12 +574,14 @@ async function handleApplyChanges() {
 
     if (failedFiles === 0) {
       showSuccessMessage(
-        `Successfully updated ${totalFiles} file${totalFiles !== 1 ? "s" : ""}.`,
+        unchanged
+          ? `${totalFiles - unchanged} updated. ${unchanged} already matched.`
+          : `Successfully updated ${totalFiles} file${totalFiles !== 1 ? "s" : ""}.`,
       );
     } else {
       // Build detailed error message with scrollable list
-      const successCount = processedFiles - failedFiles;
-      const summaryText = `${successCount}/${totalFiles} files updated successfully.`;
+      const successCount = processedFiles - failedFiles - unchanged;
+      const summaryText = `${successCount}/${totalFiles} files updated. ${unchanged} already matched.`;
       const errorItems = errors.map((err) => {
         const filename = err.file.split(/[/\\]/).pop(); // Get just filename
         let reason = err.error;
@@ -613,18 +601,11 @@ async function handleApplyChanges() {
       showErrorWithList(summaryText, errorItems);
     }
 
-    // Always refresh to show updated state, but preserve messages
-    setTimeout(async () => {
-      if (state.groups.length > 0) {
-        const paths = [
-          ...new Set(state.groups.flatMap((g) => g.files.map((f) => f.path))),
-        ];
-        if (paths.length > 0 && paths.length < 100) {
-          // Refresh but preserve error/success messages
-          await scanFiles(paths, true);
-        }
-      }
-    }, 1000);
+    // Keep editing locked until track IDs and defaults are current again.
+    if (unchanged !== totalFiles) {
+      const paths = state.groups.flatMap((group) => group.files.map((file) => file.path));
+      await scanFiles(paths, true);
+    }
   } catch (error) {
     console.error("Error applying changes:", error);
     showError("Failed to apply changes: " + error);
@@ -689,7 +670,7 @@ function updateProgress(current, total, message) {
   progressText.textContent = message;
 
   if (total > 0) {
-    const percent = Math.round((current / total) * 100);
+    const percent = Math.floor((current / total) * 100);
     progressBar.style.width = `${percent}%`;
   }
 }
@@ -757,13 +738,13 @@ function hideError() {
 }
 
 function showPlaceholder() {
-  document.getElementById("placeholder").style.display = "block";
+  document.getElementById("drop-zone").classList.add("empty");
   document.getElementById("apply-section").style.display = "none";
   document.getElementById("groups-container").innerHTML = "";
 }
 
 function hidePlaceholder() {
-  document.getElementById("placeholder").style.display = "none";
+  document.getElementById("drop-zone").classList.remove("empty");
 }
 
 function disableButtons(disabled) {

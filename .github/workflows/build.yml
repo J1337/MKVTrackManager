@@ -29,17 +29,17 @@ jobs:
 
       - name: Build executable
         run: |
-          pyinstaller --noconfirm --clean "MKV Default Track Switcher.spec"
+          pyinstaller --noconfirm --clean "MKV Track Manager.spec"
 
       - name: Rename executable
         run: |
-          mv "dist/MKV Default Track Switcher.exe" "dist/MKVDefaultTrackSwitcher-Windows.exe"
+          mv "dist/MKV Track Manager.exe" "dist/mkv-trackmanager.exe"
 
       - name: Upload Windows artifact
         uses: actions/upload-artifact@v4
         with:
           name: windows-build
-          path: dist/MKVDefaultTrackSwitcher-Windows.exe
+          path: dist/mkv-trackmanager.exe
 
   create-release:
     needs: [build-windows]
@@ -56,7 +56,7 @@ jobs:
       - name: Create Release
         uses: softprops/action-gh-release@v2
         with:
-          files: artifacts/windows-build/MKVDefaultTrackSwitcher-Windows.exe
+          files: artifacts/windows-build/mkv-trackmanager.exe
           draft: false
           prerelease: false
           generate_release_notes: true

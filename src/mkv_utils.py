@@ -12,10 +12,29 @@ import tempfile
 from pathlib import Path
 from typing import Optional
 
+if __package__:
+    from .remux_progress import CRITICAL_WARNINGS, run_remux
+else:
+    from remux_progress import CRITICAL_WARNINGS, run_remux
+
 # Hide console window on Windows for subprocess calls
 SUBPROCESS_FLAGS = {}
 if sys.platform == "win32":
     SUBPROCESS_FLAGS["creationflags"] = subprocess.CREATE_NO_WINDOW
+
+
+def _find_tool(name: str) -> Optional[str]:
+    """Respect PATH, then check standard Windows installs without changing PATH."""
+    found = shutil.which(name)
+    if found or sys.platform != "win32":
+        return found
+    for key in ("ProgramW6432", "ProgramFiles", "ProgramFiles(x86)"):
+        root = os.environ.get(key)
+        if root:
+            candidate = Path(root) / "MKVToolNix" / f"{name}.exe"
+            if candidate.is_file():
+                return str(candidate)
+    return None
 
 
 def check_mkvtoolnix_installed() -> dict:
@@ -40,7 +59,7 @@ def check_mkvtoolnix_installed() -> dict:
     }
 
     # Find mkvmerge
-    mkvmerge_path = shutil.which("mkvmerge")
+    mkvmerge_path = _find_tool("mkvmerge")
     if not mkvmerge_path:
         result["error"] = (
             "mkvmerge not found. Please install MKVToolNix from https://mkvtoolnix.download"
@@ -50,7 +69,7 @@ def check_mkvtoolnix_installed() -> dict:
     result["mkvmerge_path"] = mkvmerge_path
 
     # Find mkvpropedit
-    mkvpropedit_path = shutil.which("mkvpropedit")
+    mkvpropedit_path = _find_tool("mkvpropedit")
     if not mkvpropedit_path:
         result["error"] = (
             "mkvpropedit not found. Please install MKVToolNix from https://mkvtoolnix.download"
@@ -119,7 +138,7 @@ def get_track_info(file_path: str) -> Optional[dict]:
     """
     try:
         proc = subprocess.run(
-            ["mkvmerge", "-J", file_path],
+            [_find_tool("mkvmerge") or "mkvmerge", "-J", file_path],
             capture_output=True,
             # mkvmerge emits UTF-8 JSON even on Windows with a legacy code page.
             encoding="utf-8-sig",
@@ -303,10 +322,17 @@ def group_files_by_layout(file_tracks: list) -> list:
     return list(groups_map.values())
 
 
+def file_stamp(path):
+    stat = os.stat(path)
+    return stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns
+
+
 def set_default_tracks(
     file_path: str,
     default_audio_id: Optional[int] = None,
     default_subtitle_id: Optional[int] = None,
+    *,
+    expected_layout: Optional[str] = None,
 ) -> dict:
     """
     Set default flags for audio and subtitle tracks using mkvpropedit.
@@ -324,67 +350,39 @@ def set_default_tracks(
     track_info = get_track_info(file_path)
     if track_info.get("error"):
         return {"success": False, "error": track_info["error"]}
+    if expected_layout is not None and get_track_layout_signature(track_info) != expected_layout:
+        return {"success": False, "error": "Track layout changed. Reload the file before editing."}
 
-    cmd = ["mkvpropedit", file_path]
+    cmd = [_find_tool("mkvpropedit") or "mkvpropedit", file_path]
 
-    # Handle audio tracks
-    # mkvpropedit uses 1-based track numbers, but mkvmerge -J returns 0-based IDs
-    # We need to use track:=<id+1> or track:@<uid>
-    # Actually, track:=<number> refers to the track number in mkvmerge output which is 0-based
-    # But mkvpropedit's track:=<n> expects the track number as shown by mkvinfo (1-based for types)
-    # Safest approach: use track:a1, track:a2 for audio, track:s1, track:s2 for subtitles
+    # Only edit flags that actually change. Track selectors are one-based per type.
+    for key, prefix, selected in (
+        ("audioTracks", "a", default_audio_id),
+        ("subtitleTracks", "s", default_subtitle_id),
+    ):
+        if selected is None:
+            continue
+        tracks = track_info[key]
+        if not any(track["id"] == selected for track in tracks):
+            return {"success": False, "error": "Selected track no longer exists."}
+        for idx, track in enumerate(tracks, 1):
+            desired = track["id"] == selected
+            if bool(track.get("isDefault")) != desired:
+                cmd.extend(["--edit", f"track:{prefix}{idx}", "--set", f"flag-default={int(desired)}"])
 
-    if default_audio_id is not None:
-        audio_tracks = track_info.get("audioTracks", [])
-        for idx, track in enumerate(audio_tracks):
-            flag_value = "1" if track["id"] == default_audio_id else "0"
-            # Use track:a<n> where n is 1-based index within audio tracks
-            cmd.extend(
-                [
-                    "--edit",
-                    f"track:a{idx + 1}",
-                    "--set",
-                    f"flag-default={flag_value}",
-                ]
-            )
-
-    # Handle subtitle tracks
-    if default_subtitle_id is not None:
-        subtitle_tracks = track_info.get("subtitleTracks", [])
-        for idx, track in enumerate(subtitle_tracks):
-            flag_value = "1" if track["id"] == default_subtitle_id else "0"
-            # Use track:s<n> where n is 1-based index within subtitle tracks
-            cmd.extend(
-                [
-                    "--edit",
-                    f"track:s{idx + 1}",
-                    "--set",
-                    f"flag-default={flag_value}",
-                ]
-            )
-
-    # If nothing to do, return early
     if len(cmd) == 2:
-        return {"success": True, "error": None}
-
-    # Debug: print the command being run
-    print(f"[DEBUG] Running command: {' '.join(cmd)}")
+        return {"success": True, "error": None, "unchanged": True}
 
     try:
         proc = subprocess.run(
-            cmd, capture_output=True, text=True, timeout=60, **SUBPROCESS_FLAGS
+            cmd, capture_output=True, encoding="utf-8", errors="replace",
+            timeout=60, **SUBPROCESS_FLAGS
         )
-
-        print(f"[DEBUG] mkvpropedit return code: {proc.returncode}")
-        if proc.stdout:
-            print(f"[DEBUG] mkvpropedit stdout: {proc.stdout}")
-        if proc.stderr:
-            print(f"[DEBUG] mkvpropedit stderr: {proc.stderr}")
 
         if proc.returncode == 0:
             return {"success": True, "error": None}
         else:
-            return {"success": False, "error": proc.stderr}
+            return {"success": False, "error": proc.stderr or proc.stdout or "mkvpropedit failed"}
 
     except subprocess.TimeoutExpired:
         return {"success": False, "error": "mkvpropedit timed out"}
@@ -398,6 +396,9 @@ def remux_file(
     subtitle_track_ids: list,
     default_audio_id: Optional[int] = None,
     default_subtitle_id: Optional[int] = None,
+    *,
+    expected_layout: Optional[str] = None,
+    progress=None,
 ) -> dict:
     """
     Remux an MKV file, keeping only specified tracks and setting defaults.
@@ -413,17 +414,23 @@ def remux_file(
     Returns:
         dict: {"success": bool, "error": str or None}
     """
-    # Get current track information before the remux.
+    # Recheck the source before committing a potentially long remux.
+    try:
+        source_stamp = file_stamp(file_path)
+    except OSError as e:
+        return {"success": False, "error": str(e)}
     track_info = get_track_info(file_path)
     if track_info.get("error"):
         return {"success": False, "error": track_info["error"]}
+    if expected_layout is not None and get_track_layout_signature(track_info) != expected_layout:
+        return {"success": False, "error": "Track layout changed. Reload the file before editing."}
 
     # Build mkvmerge command
     # Create temp file in same directory to ensure same filesystem (for rename)
     file_dir = os.path.dirname(file_path)
     file_name = os.path.basename(file_path)
     temp_handle, temp_path = tempfile.mkstemp(
-        prefix=f".{file_name}.", suffix=".tmp.mkv", dir=file_dir
+        prefix=f".{file_name}.", suffix=".remux.tmp", dir=file_dir
     )
     os.close(temp_handle)
     os.remove(temp_path)
@@ -434,7 +441,7 @@ def remux_file(
 
     # AV1 support is standard in current MKVToolNix releases. The old
     # ``--engage enable_av1`` option now causes mkvmerge to reject the command.
-    cmd = ["mkvmerge", "-o", temp_path]
+    cmd = [_find_tool("mkvmerge") or "mkvmerge", "-o", temp_path]
 
     # Audio tracks: keep only specified
     if audio_track_ids:
@@ -470,25 +477,17 @@ def remux_file(
     # Add input file LAST
     cmd.append(file_path)
 
-    print(f"[DEBUG] Remux command: {' '.join(cmd)}")
-
     try:
-        proc = subprocess.run(
-            cmd, capture_output=True, text=True, timeout=600, **SUBPROCESS_FLAGS
-        )  # 10 min timeout for large files
+        if progress is not None:
+            proc = run_remux([cmd[0], "--gui-mode", *cmd[1:]], progress, timeout=600, **SUBPROCESS_FLAGS)
+        else:
+            proc = subprocess.run(
+                cmd, capture_output=True, encoding="utf-8", errors="replace",
+                timeout=600, **SUBPROCESS_FLAGS
+            )
 
-        print(f"[DEBUG] mkvmerge return code: {proc.returncode}")
-        if proc.stdout:
-            print(f"[DEBUG] mkvmerge stdout: {proc.stdout}")
-        if proc.stderr:
-            print(f"[DEBUG] mkvmerge stderr: {proc.stderr}")
-
-        # Check both output streams for known structural failures.
         output_lower = f"{proc.stdout}\n{proc.stderr}".lower()
-        has_critical_warning = (
-            "unknown exception" in output_lower
-            or "damaged file structure" in output_lower
-        )
+        has_critical_warning = any(text in output_lower for text in CRITICAL_WARNINGS)
 
         # Accept return code 0 (success) or 1 (warnings) if no critical warnings
         if proc.returncode in (0, 1) and not has_critical_warning:
@@ -543,40 +542,26 @@ def remux_file(
                         "error": "The remuxed file has an unexpected default subtitle track. The original file was preserved.",
                     }
 
-                # Keep a unique backup until replacement succeeds.
-                backup_handle, backup_path = tempfile.mkstemp(
-                    prefix=f".{file_name}.", suffix=".backup", dir=file_dir
-                )
-                os.close(backup_handle)
+                # Keep the original in place until a single same-directory
+                # replacement. A second copy or rollback rename is unnecessary.
                 try:
-                    shutil.copy2(file_path, backup_path)
-                except Exception as e:
-                    os.remove(temp_path)
-                    if os.path.exists(backup_path):
-                        os.remove(backup_path)
-                    return {
-                        "success": False,
-                        "error": f"Failed to create backup: {e}",
-                    }
-
-                # Replace original with remuxed file
-                try:
+                    with open(temp_path, "r+b") as output:
+                        os.fsync(output.fileno())
+                    output_stamp = file_stamp(temp_path)
+                    if file_stamp(file_path) != source_stamp:
+                        raise OSError("Source changed during processing. Reload the file.")
                     os.replace(temp_path, file_path)
-                    # Success - remove backup
-                    if os.path.exists(backup_path):
-                        os.remove(backup_path)
-                    return {"success": True, "error": None}
-                except Exception as e:
-                    # Restore from backup if replace fails
-                    if os.path.exists(backup_path):
-                        shutil.copy2(backup_path, file_path)
-                        os.remove(backup_path)
+                except OSError as e:
                     if os.path.exists(temp_path):
                         os.remove(temp_path)
                     return {
                         "success": False,
-                        "error": f"Failed to replace original file: {e}",
+                        "error": f"Failed to save the remuxed file: {e}",
                     }
+                return {
+                    "success": True, "error": None,
+                    "validated": (output_stamp, output_info),
+                }
             else:
                 return {
                     "success": False,

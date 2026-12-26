@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-MKV Track Changer - A tool to set default audio and subtitle tracks in MKV files.
+MKV Track Manager - A tool to set default audio and subtitle tracks in MKV files.
 
 This is the main entry point for the application.
 """
@@ -49,13 +49,13 @@ def main():
 
     # Create the window
     window = webview.create_window(
-        title="MKV Default Track Switcher",
+        title="MKV Track Manager",
         url=ui_path,
         js_api=api,
         width=900,
         height=700,
         min_size=(700, 500),
-        background_color="#1a1a2e",
+        background_color="#18191b",
         maximized=True,
     )
 

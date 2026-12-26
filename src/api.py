@@ -6,6 +6,7 @@ Exposes methods that can be called from JavaScript.
 import json
 import os
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from typing import Optional
 
 import webview
@@ -16,6 +17,7 @@ sys.path.insert(0, os.path.dirname(__file__))
 
 from mkv_utils import (
     check_mkvtoolnix_installed,
+    file_stamp,
     get_track_info,
     group_files_by_layout,
     scan_mkv_files,
@@ -28,6 +30,7 @@ class API:
 
     def __init__(self):
         self._window = None
+        self._validated = {}
 
     def set_window(self, window):
         """Set the webview window reference."""
@@ -128,7 +131,23 @@ class API:
 
         return {"path": None}
 
-    def scan_files(self, paths: list) -> dict:
+    def _scan_tracks(self, paths, validated):
+        def identify(path):
+            cached = validated.get(path)
+            if cached:
+                try:
+                    if file_stamp(path) == cached[0]:
+                        return cached[1]
+                except OSError:
+                    pass
+            return get_track_info(path)
+
+        # Limit both concurrent readers and queued work. Preserve the input order.
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            for start in range(0, len(paths), 8):
+                yield from pool.map(identify, paths[start:start + 8])
+
+    def scan_files(self, paths: list, refresh: bool = False) -> dict:
         """
         Scan files or folders for MKV files and analyze their track layouts.
 
@@ -143,6 +162,9 @@ class API:
             }
         """
         try:
+            # Only reuse validated results for the immediate post-apply display.
+            validated = self._validated if refresh else {}
+            self._validated = {}
             all_mkv_files = []
             base_folder = None
 
@@ -178,7 +200,8 @@ class API:
             skipped_files = []
             total = len(all_mkv_files)
 
-            for i, filepath in enumerate(all_mkv_files):
+            results = self._scan_tracks(all_mkv_files, validated)
+            for i, (filepath, track_info) in enumerate(zip(all_mkv_files, results)):
                 # Report progress via JS callback
                 if self._window:
                     try:
@@ -189,7 +212,6 @@ class API:
                     except Exception:
                         pass
 
-                track_info = get_track_info(filepath)
                 if track_info and not track_info.get("error"):
                     # Calculate relative path for display
                     if base_folder:
@@ -247,6 +269,7 @@ class API:
         file_path: str,
         audio_track_id: Optional[int],
         subtitle_track_id: Optional[int],
+        expected_layout: Optional[str] = None,
     ) -> dict:
         """
         Apply default track settings to a single file.
@@ -260,8 +283,9 @@ class API:
             dict: {"success": bool, "error": str or None}
         """
         try:
-            result = set_default_tracks(file_path, audio_track_id, subtitle_track_id)
-            return result
+            return set_default_tracks(
+                file_path, audio_track_id, subtitle_track_id, expected_layout=expected_layout
+            )
         except Exception as e:
             return {"success": False, "error": str(e)}
 
@@ -272,6 +296,7 @@ class API:
         subtitle_track_ids: list,
         default_audio_id: Optional[int],
         default_subtitle_id: Optional[int],
+        expected_layout: Optional[str] = None,
     ) -> dict:
         """
         Remux an MKV file, keeping only specified tracks and setting defaults.
@@ -290,22 +315,35 @@ class API:
         try:
             from mkv_utils import remux_file as do_remux
 
-            return do_remux(
+            def report(percent):
+                if self._window:
+                    try:
+                        self._window.run_js(f"window.onRemuxProgress?.({int(percent)})")
+                    except Exception:
+                        pass  # A closed window must not affect the file operation.
+
+            result = do_remux(
                 file_path,
                 audio_track_ids,
                 subtitle_track_ids,
                 default_audio_id,
                 default_subtitle_id,
+                expected_layout=expected_layout,
+                progress=report,
             )
+            validated = result.pop("validated", None)
+            if validated:
+                self._validated[os.path.abspath(file_path)] = validated
+            return result
         except Exception as e:
             return {"success": False, "error": str(e)}
 
     def get_app_info(self) -> dict:
         """Get application information."""
         return {
-            "name": "MKV Default Track Switcher",
-            "version": "1.1.0",
-            "description": "Set default audio and subtitle tracks for MKV files.",
+            "name": "MKV Track Manager",
+            "version": "1.3.0",
+            "description": "Set default audio and subtitle tracks or remove unwanted tracks.",
         }
 
     def _escape_js_string(self, s: str) -> str:

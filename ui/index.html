@@ -3,16 +3,47 @@
     <head>
         <meta charset="UTF-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-        <title>MKV Default Track Switcher</title>
+        <title>MKV Track Manager</title>
         <link rel="stylesheet" href="styles.css" />
     </head>
     <body>
         <div class="container">
             <header>
-                <h1>MKV Default Track Switcher</h1>
-                <p class="subtitle">
-                    Set default audio and subtitle tracks for your MKV files
-                </p>
+                <div>
+                    <h1>MKV Track Manager</h1>
+                    <p class="subtitle">Set default audio and subtitles or remove unwanted tracks.</p>
+                </div>
+                <div class="selection-area">
+                    <button id="select-file-btn" class="btn btn-primary">
+                        <svg
+                            class="btn-icon"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="2"
+                        >
+                            <path
+                                d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"
+                            ></path>
+                            <polyline points="14 2 14 8 20 8"></polyline>
+                        </svg>
+                        Select File
+                    </button>
+                    <button id="select-folder-btn" class="btn btn-primary">
+                        <svg
+                            class="btn-icon"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="2"
+                        >
+                            <path
+                                d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"
+                            ></path>
+                        </svg>
+                        Select Folder
+                    </button>
+                </div>
             </header>
 
             <!-- Error Container -->
@@ -22,55 +53,22 @@
                 style="display: none"
             ></div>
 
-            <!-- Selection Area -->
-            <div class="selection-area">
-                <button id="select-file-btn" class="btn btn-primary">
-                    <svg
-                        class="btn-icon"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        stroke-width="2"
-                    >
-                        <path
-                            d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"
-                        ></path>
-                        <polyline points="14 2 14 8 20 8"></polyline>
-                    </svg>
-                    Select File
-                </button>
-                <button id="select-folder-btn" class="btn btn-primary">
-                    <svg
-                        class="btn-icon"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        stroke-width="2"
-                    >
-                        <path
-                            d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"
-                        ></path>
-                    </svg>
-                    Select Folder
-                </button>
-            </div>
-
-            <div id="drop-zone" class="drop-zone" tabindex="0">
-                <svg
-                    class="drop-zone-icon"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="1.5"
-                >
-                    <path d="M12 16V4"></path>
-                    <path d="m7 9 5-5 5 5"></path>
-                    <path d="M20 15v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-4"></path>
+            <div id="drop-zone" class="drop-zone empty" role="region" aria-label="Drop MKV files or folders">
+                <svg class="drop-zone-icon" viewBox="0 0 96 76" fill="none"
+                     stroke="currentColor" stroke-width="2" stroke-linejoin="round"
+                     stroke-linecap="round" aria-hidden="true">
+                    <g class="side-tracks">
+                        <rect x="4" y="19" width="42" height="43" rx="5"/>
+                        <path d="M12 39v4m5-11v18m5-14v10"/>
+                        <rect x="50" y="19" width="42" height="43" rx="5"/>
+                        <path d="M73 39h4m4 0h4m-12 6h12"/>
+                    </g>
+                    <rect class="video-track" x="28" y="8" width="40" height="63" rx="5"/>
+                    <path d="M28 19h40M28 60h40M38 8v11m10-11v11M58 8v11M38 60v11m10-11v11m10-11v11"/>
+                    <path fill="currentColor" d="M43 32v15l12-7.5z"/>
                 </svg>
-                <div>
-                    <strong>Drop MKV files or folders here</strong>
-                    <span>You can drop more than one item.</span>
-                </div>
+                <strong>Drop MKV files or folders here</strong>
+                <span>Files with the same tracks are grouped for editing.</span>
             </div>
 
             <!-- Progress Container -->
@@ -81,26 +79,6 @@
                 <div class="progress-bar">
                     <div id="progress-bar" class="progress-fill"></div>
                 </div>
-            </div>
-
-            <!-- Placeholder / Empty State -->
-            <div id="placeholder" class="empty-state">
-                <svg
-                    class="empty-state-icon"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="1.5"
-                >
-                    <path
-                        d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"
-                    ></path>
-                    <path d="M14 2v4a2 2 0 0 0 2 2h4"></path>
-                    <path d="M10 12h4"></path>
-                    <path d="M10 16h4"></path>
-                </svg>
-                <h3>No files selected</h3>
-                <p>Select or drop a file or folder to get started</p>
             </div>
 
             <!-- Groups Container -->
